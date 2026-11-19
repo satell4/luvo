@@ -209,14 +209,10 @@ class _DashboardPageState extends State<DashboardPage> {
             );
           },
         ),
-      ),
-      title: Text('Selamat Datang', style: AppFonts.body(size: 12)),
-      subtitle: Text(
-        user?.name ?? 'Pengguna',
-        style: AppFonts.heading(size: 17),
-      ),
-    );
-  }
+
+    ],
+  );
+}
 
   Widget _judulPesananMasuk() {
     return ListTile(
