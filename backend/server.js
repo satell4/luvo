@@ -242,6 +242,34 @@ app.get('/api/auth/users', (req, res) => {
 // ENDPOINT PESANAN LAUNDRY
 // ==========================================
 
+const daftarLaundry = db.prepare('SELECT * FROM laundry ORDER BY id');
+const cariLaundry = db.prepare('SELECT * FROM laundry WHERE id = ?');
+const daftarLayanan = db.prepare(
+  'SELECT nama, harga_per_kg, estimasi FROM layanan_laundry WHERE laundry_id = ? ORDER BY id'
+);
+
+function laundryKeJson(laundry) {
+  return {
+    ...laundry,
+    layanan: daftarLayanan.all(laundry.id).map(({ nama, harga_per_kg, estimasi }) => ({
+      nama,
+      harga: rupiah(harga_per_kg) + '/kg',
+      estimasi,
+    })),
+  };
+}
+
+app.get('/api/laundry', (req, res) => {
+  res.json(daftarLaundry.all().map(laundryKeJson));
+});
+
+app.get('/api/laundry/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const laundry = Number.isSafeInteger(id) && id > 0 ? cariLaundry.get(id) : null;
+  if (!laundry) return res.status(404).json({ pesan: 'Laundry tidak ditemukan' });
+  res.json(laundryKeJson(laundry));
+});
+
 app.get('/api/pesanan', (req, res) => {
   const daftar = db.prepare('SELECT * FROM pesanan ORDER BY id DESC').all();
   const menunggu = daftar.filter((b) => b.status === 'menungguKonfirmasi');

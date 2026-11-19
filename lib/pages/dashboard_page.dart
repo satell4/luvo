@@ -17,7 +17,12 @@ import 'konfirmasi_pesanan_mitra_page.dart';
 import 'profile_page.dart';
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key});
+  final KatalogLaundryRepository repository;
+
+  const DashboardPage({
+    super.key,
+    this.repository = const KatalogLaundryRepository(),
+  });
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -28,14 +33,16 @@ class _DashboardPageState extends State<DashboardPage> {
 
   final user = AuthController.instance.currentUser;
 
-  final _repository = const KatalogLaundryRepository();
   late Future<List<Laundry>> _katalog;
 
   void _bukaDetail(Laundry laundry) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => DetailLaundryPage(laundry: laundry),
+        builder: (context) => DetailLaundryPage(
+          laundryId: laundry.id,
+          repository: widget.repository,
+        ),
       ),
     );
   }
@@ -50,7 +57,7 @@ class _DashboardPageState extends State<DashboardPage> {
     if (user?.role == 'merchant') {
       muatPesanan();
     } else {
-      _katalog = _repository.ambilKatalog();
+      _katalog = widget.repository.ambilKatalog();
     }
   }
 
@@ -420,7 +427,9 @@ class _DashboardPageState extends State<DashboardPage> {
             const Text('Informasi mitra gagal dimuat.'),
             TextButton(
               onPressed: () {
-                setState(() => _katalog = _repository.ambilKatalog());
+                setState(() {
+                  _katalog = widget.repository.ambilKatalog();
+                });
               },
               child: const Text('Coba lagi'),
             ),
@@ -435,7 +444,6 @@ class _DashboardPageState extends State<DashboardPage> {
           _aksiMitra(laundry),
           const SizedBox(height: 16),
         ],
-      if (_repository.modeDemo) const Text('Data demo'),
     ];
   }
 

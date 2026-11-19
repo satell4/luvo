@@ -69,9 +69,9 @@ class _KatalogLaundryPageState extends State<KatalogLaundryPage> {
                         const Text('Katalog gagal dimuat.'),
                         TextButton(
                           onPressed: () {
-                            setState(
-                              () => _katalog = _repository.ambilKatalog(),
-                            );
+                            setState(() {
+                              _katalog = _repository.ambilKatalog();
+                            });
                           },
                           child: const Text('Coba lagi'),
                         ),
@@ -99,8 +99,10 @@ class _KatalogLaundryPageState extends State<KatalogLaundryPage> {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) =>
-                                      DetailLaundryPage(laundry: laundry),
+                                  builder: (context) => DetailLaundryPage(
+                                    laundryId: laundry.id,
+                                    repository: _repository,
+                                  ),
                                 ),
                               );
                             },
