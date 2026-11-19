@@ -15,6 +15,8 @@ import 'detail_laundry_page.dart';
 import 'buat_pesanan_page.dart';
 import 'konfirmasi_pesanan_mitra_page.dart';
 import 'profile_page.dart';
+import 'notifikasi_page.dart';
+import '../services/notifikasi_service.dart';
 
 class DashboardPage extends StatefulWidget {
   final KatalogLaundryRepository repository;
@@ -105,14 +107,107 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Widget _header(bool isMerchant) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        radius: 24,
-        backgroundColor: AppColors.primarySoft,
-        child: Icon(
-          isMerchant ? Icons.storefront_rounded : Icons.person_rounded,
-          color: AppColors.primary,
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 24,
+          backgroundColor: AppColors.primarySoft,
+          child: Icon(
+            isMerchant ? Icons.storefront_rounded : Icons.person_rounded,
+            color: AppColors.primary,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Selamat Datang',
+                style: AppFonts.body(size: 12, color: AppColors.teksAbu),
+              ),
+              Text(
+                user?.name ?? 'Pengguna',
+                style: AppFonts.heading(size: 17),
+                overflow: TextOverflow.ellipsis,
+              ),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_rounded,
+                    size: 14,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 2),
+                  Flexible(
+                    child: Text(
+                      'Bandung, Jawa Barat',
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.body(size: 12, weight: FontWeight.w600),
+                    ),
+                  ),
+                  const Icon(Icons.keyboard_arrow_down_rounded, size: 16),
+                ],
+              ),
+            ],
+          ),
+        ),
+        AnimatedBuilder(
+          animation: NotifikasiService.instance,
+          builder: (context, _) {
+            final unread = NotifikasiService.instance.jumlahBelumDibaca;
+            return Container(
+              decoration: BoxDecoration(
+                color: AppColors.putih,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  IconButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const NotifikasiPage(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(
+                      Icons.notifications_none_rounded,
+                      color: AppColors.teks,
+                    ),
+                  ),
+                  if (unread > 0)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        constraints: const BoxConstraints(
+                          minWidth: 16,
+                          minHeight: 16,
+                        ),
+                        decoration: const BoxDecoration(
+                          color: AppColors.merah,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          unread > 9 ? '9+' : '$unread',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
         ),
       ),
       title: Text('Selamat Datang', style: AppFonts.body(size: 12)),
