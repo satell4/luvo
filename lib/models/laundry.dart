@@ -28,6 +28,7 @@ class Layanan {
 }
 
 class Laundry {
+  final int id;
   final String nama;
   final String lokasi;
   final String jamOperasional;
@@ -38,6 +39,7 @@ class Laundry {
   final double? longitude;
 
   const Laundry({
+    required this.id,
     required this.nama,
     required this.lokasi,
     required this.jamOperasional,
@@ -59,6 +61,7 @@ class Laundry {
     }
 
     return Laundry(
+      id: json['id'] as int,
       nama: json['nama'] as String,
       lokasi: json['lokasi'] as String,
       jamOperasional: json['jam_operasional'] as String,

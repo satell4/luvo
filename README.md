@@ -27,23 +27,24 @@ Repository: [ridanXD/luvo](https://github.com/ridanXD/luvo)
 
 1. Siapkan Flutter SDK dan perangkat atau emulator Android.
 2. Jalankan `flutter pub get`.
-3. Jalankan `flutter run` untuk membuka mode demo satu mitra.
+3. Jalankan server dengan `npm ci` dan `npm start` di folder `backend`. Dari folder proyek, jalankan `flutter run`. Emulator Android memakai `http://10.0.2.2:3000` secara default.
 4. Masuk sebagai pelanggan. Pilih **Buat Pesanan** untuk membuka formulir, atau **Lihat layanan & harga** untuk melihat katalog di Detail Laundry.
-5. Ketuk **Lokasi mitra** di Beranda atau **Buka di Google Maps** di Detail Laundry. Android membuka Google Maps atau browser melalui tautan HTTPS. Mode demo memakai alamat mitra.
+5. Ketuk **Lokasi mitra** di Beranda atau **Buka di Google Maps** di Detail Laundry. Android membuka Google Maps atau browser melalui tautan HTTPS. Jika koordinat belum diisi, Maps memakai alamat dari server.
 
 ## Integrasi REST Katalog
 
-Saat endpoint backend tersedia, jalankan aplikasi dengan URL lengkap endpoint katalog:
+Untuk perangkat fisik atau server lain, tentukan URL dasar backend yang juga dipakai untuk autentikasi dan pesanan.
 
 ```sh
-flutter run --dart-define=LUVO_CATALOG_URL=https://api.example.com/laundry
+flutter run --dart-define=API_URL=https://api.example.com
 ```
 
-Endpoint katalog menerima `GET` dan mengembalikan HTTP 200 dengan array JSON. Gunakan satu objek untuk MVP dan array kosong jika katalog belum tersedia. Contoh respons dengan nilai lokasi ilustratif:
+`GET /api/laundry` mengembalikan array mitra beserta layanan. `GET /api/laundry/:id` mengembalikan satu objek dengan format yang sama atau HTTP 404 jika mitra tidak ditemukan. Kedua endpoint membaca SQLite. Contoh respons katalog dengan koordinat ilustratif:
 
 ```json
 [
   {
+    "id": 1,
     "nama": "Laundry Contoh",
     "lokasi": "Alamat mitra",
     "jam_operasional": "08.00 - 20.00",
@@ -60,7 +61,7 @@ Endpoint katalog menerima `GET` dan mengembalikan HTTP 200 dengan array JSON. Gu
 ]
 ```
 
-`latitude` dan `longitude` diisi sebagai pasangan koordinat mitra. Jika salah satunya kosong, peta memakai nama dan alamat. Field opsional `rating` dan `jarak_km` menerima angka. Konfigurasi URL yang gagal akan menampilkan aksi **Coba lagi** di aplikasi.
+`latitude` dan `longitude` diisi sebagai pasangan koordinat mitra. Jika salah satunya kosong, peta memakai nama dan alamat. Jika request gagal, aplikasi menampilkan aksi **Coba lagi**.
 
 Formulir saat ini menghitung harga per kilogram. Untuk layanan yang bisa dipesan, gunakan format seperti Rp7.000/kg pada field harga.
 
@@ -69,7 +70,7 @@ Formulir saat ini menghitung harga per kilogram. Untuk layanan yang bisa dipesan
 | Lokasi | Tanggung jawab |
 | --- | --- |
 | `lib/models/laundry.dart` | Model laundry, layanan, dan pemetaan JSON |
-| `lib/data/katalog_laundry_repository.dart` | Sumber data demo dan REST |
+| `lib/data/katalog_laundry_repository.dart` | Klien REST untuk katalog dan detail |
 | `lib/pages/dashboard_page.dart` | Informasi mitra dan pintasan pemesanan, detail, serta lokasi |
 | `lib/pages/katalog_laundry_page.dart` | Halaman daftar mitra yang memakai repository yang sama |
 | `lib/pages/detail_laundry_page.dart` | Profil mitra, daftar layanan, dan tombol Google Maps |

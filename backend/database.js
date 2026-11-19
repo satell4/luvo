@@ -101,5 +101,33 @@ if (hitungUser === 0) {
   );
 }
 
+db.exec(`
+  BEGIN;
+  CREATE TABLE IF NOT EXISTS laundry (
+    id INTEGER PRIMARY KEY,
+    nama TEXT NOT NULL,
+    lokasi TEXT NOT NULL,
+    jam_operasional TEXT NOT NULL,
+    latitude REAL,
+    longitude REAL
+  );
+  CREATE TABLE IF NOT EXISTS layanan_laundry (
+    id INTEGER PRIMARY KEY,
+    laundry_id INTEGER NOT NULL REFERENCES laundry(id),
+    nama TEXT NOT NULL,
+    harga_per_kg INTEGER NOT NULL CHECK (harga_per_kg > 0),
+    estimasi TEXT NOT NULL
+  );
+
+  INSERT OR IGNORE INTO laundry (id, nama, lokasi, jam_operasional)
+  VALUES (1, 'Laundry Lauza',
+    'Jl. Batununggal Indah Raya No.172, Batununggal, Kec. Bandung Kidul, Kota Bandung, Jawa Barat 40266',
+    '08.00 - 20.00');
+  INSERT OR IGNORE INTO layanan_laundry (id, laundry_id, nama, harga_per_kg, estimasi)
+  VALUES (1, 1, 'Cuci Kiloan', 7000, '2 hari'),
+         (2, 1, 'Cuci Setrika', 10000, '2 hari');
+  COMMIT;
+`);
+
 module.exports = db;
 module.exports.NAMA_FILE = NAMA_FILE;

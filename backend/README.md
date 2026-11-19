@@ -1,6 +1,6 @@
 # Luvo Backend
 
-REST API untuk menyimpan dan mengelola pesanan laundry Luvo.
+REST API untuk katalog, detail mitra, dan pengelolaan pesanan Luvo.
 
 - **Teknologi:** Node.js (versi 22.5 atau lebih baru) dan Express.
 - **Database:** SQLite bawaan Node (`node:sqlite`), disimpan di file `luvo.db`. File ini dibuat otomatis saat server pertama kali jalan.
@@ -54,6 +54,8 @@ Kalau `--dart-define` tidak diisi, aplikasi memakai `http://10.0.2.2:3000`. Alam
 
 | Method | Endpoint | Keterangan |
 |---|---|---|
+| GET | `/api/laundry` | Membaca seluruh mitra dan layanan dari SQLite |
+| GET | `/api/laundry/:id` | Membaca satu mitra dan layanan berdasarkan ID |
 | GET | `/` | Cek server hidup |
 | GET | `/api/pesanan` | Daftar semua pesanan (terbaru di atas) |
 | GET | `/api/pesanan/:id` | Detail satu pesanan |

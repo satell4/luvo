@@ -3,12 +3,21 @@ import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_fonts.dart';
 import '../models/laundry.dart';
+import '../data/katalog_laundry_repository.dart';
 import 'buat_pesanan_page.dart';
 
-class DetailLaundryPage extends StatelessWidget {
-  final Laundry laundry;
+class DetailLaundryPage extends StatefulWidget {
+  final int laundryId;
+  final KatalogLaundryRepository repository;
 
-  const DetailLaundryPage({super.key, required this.laundry});
+  const DetailLaundryPage({
+    super.key,
+    required this.laundryId,
+    this.repository = const KatalogLaundryRepository(),
+  });
+
+  @override
+  State<DetailLaundryPage> createState() => _DetailLaundryPageState();
 
   static const _maps = MethodChannel('luvo/maps');
 
@@ -33,6 +42,56 @@ class DetailLaundryPage extends StatelessWidget {
       const SnackBar(content: Text('Google Maps tidak dapat dibuka.')),
     );
   }
+}
+
+class _DetailLaundryPageState extends State<DetailLaundryPage> {
+  late Future<Laundry> _detail = _muatDetail();
+
+  Future<Laundry> _muatDetail() {
+    return widget.repository.ambilDetail(widget.laundryId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Laundry>(
+      future: _detail,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Detail Laundry')),
+            body: const Center(child: CircularProgressIndicator()),
+          );
+        }
+        final laundry = snapshot.data;
+        if (snapshot.hasError || laundry == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Detail Laundry')),
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Detail laundry gagal dimuat.'),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _detail = _muatDetail();
+                    }),
+                    child: const Text('Coba lagi'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        return _DetailLaundryContent(laundry: laundry);
+      },
+    );
+  }
+}
+
+class _DetailLaundryContent extends StatelessWidget {
+  final Laundry laundry;
+
+  const _DetailLaundryContent({required this.laundry});
 
   Widget _kartuLayanan(Layanan layanan) {
     return Container(
@@ -149,7 +208,8 @@ class DetailLaundryPage extends StatelessWidget {
                   ),
                   if (Theme.of(context).platform == TargetPlatform.android)
                     OutlinedButton.icon(
-                      onPressed: () => bukaPeta(context, laundry),
+                      onPressed: () =>
+                          DetailLaundryPage.bukaPeta(context, laundry),
                       icon: const Icon(Icons.map_outlined),
                       label: const Text('Buka di Google Maps'),
                     ),
