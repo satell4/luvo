@@ -1,6 +1,5 @@
 import 'dart:convert';
-
-import 'package:flutter/services.dart';
+import 'dart:io';
 
 import '../models/laundry.dart';
 
@@ -19,17 +18,26 @@ class KatalogLaundryRepository {
       throw const FormatException('LUVO_CATALOG_URL harus berupa URL HTTPS');
     }
 
-    final response = await NetworkAssetBundle(
-      uri,
-    ).load(uri.toString()).timeout(const Duration(seconds: 12));
-    final json = jsonDecode(
-      utf8.decode(
-        response.buffer.asUint8List(
-          response.offsetInBytes,
-          response.lengthInBytes,
-        ),
-      ),
-    );
+    final client = HttpClient();
+    try {
+      return await _ambilDariServer(
+        client,
+        uri,
+      ).timeout(const Duration(seconds: 12));
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<List<Laundry>> _ambilDariServer(HttpClient client, Uri uri) async {
+    final request = await client.getUrl(uri);
+    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    final response = await request.close();
+    if (response.statusCode != HttpStatus.ok) {
+      throw HttpException('HTTP ${response.statusCode}', uri: uri);
+    }
+
+    final json = jsonDecode(await response.transform(utf8.decoder).join());
     if (json is! List) {
       throw const FormatException('Respons katalog harus berupa array');
     }
