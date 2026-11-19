@@ -12,7 +12,7 @@ class DetailLaundryPage extends StatelessWidget {
 
   static const _maps = MethodChannel('luvo/maps');
 
-  Future<void> _bukaPeta(BuildContext context) async {
+  static Future<void> bukaPeta(BuildContext context, Laundry laundry) async {
     final latitude = laundry.latitude;
     final longitude = laundry.longitude;
     final query = latitude != null && longitude != null
@@ -28,7 +28,7 @@ class DetailLaundryPage extends StatelessWidget {
     }
   }
 
-  void _tampilkanGagalBukaPeta(BuildContext context) {
+  static void _tampilkanGagalBukaPeta(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Google Maps tidak dapat dibuka.')),
     );
@@ -109,13 +109,14 @@ class DetailLaundryPage extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
           child: ElevatedButton(
-            onPressed: laundry.layanan.isEmpty
+            onPressed:
+                !laundry.layanan.any((layanan) => layanan.hargaPerKg != null)
                 ? null
                 : () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => const BuatPesananPage(),
+                        builder: (context) => BuatPesananPage(laundry: laundry),
                       ),
                     );
                   },
@@ -148,7 +149,7 @@ class DetailLaundryPage extends StatelessWidget {
                   ),
                   if (Theme.of(context).platform == TargetPlatform.android)
                     OutlinedButton.icon(
-                      onPressed: () => _bukaPeta(context),
+                      onPressed: () => bukaPeta(context, laundry),
                       icon: const Icon(Icons.map_outlined),
                       label: const Text('Buka di Google Maps'),
                     ),
