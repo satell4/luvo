@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../controllers/auth_controller.dart';
+import '../models/notifikasi.dart';
+import '../services/notifikasi_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_fonts.dart';
 
@@ -41,6 +43,16 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
   void _maju() {
     if (currentStep < status.length - 1) {
       setState(() => currentStep++);
+      final statusBaru = status[currentStep];
+      NotifikasiService.instance.tambahNotifikasi(
+        judul: 'Status Pesanan: $statusBaru',
+        pesan: 'Pesanan laundry Anda kini berada pada tahap "$statusBaru".',
+        tipe: statusBaru == 'Selesai'
+            ? TipeNotifikasi.konfirmasi
+            : TipeNotifikasi.perubahanStatus,
+        pesananId: 101,
+        context: context,
+      );
     }
   }
 

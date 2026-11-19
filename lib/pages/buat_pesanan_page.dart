@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controllers/auth_controller.dart';
 import '../data/dummy_pesanan.dart';
 import '../models/pesanan.dart';
+import '../models/laundry.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_rupiah.dart';
 import '../utils/format_tanggal.dart';
@@ -11,19 +12,57 @@ import '../widgets/pilihan_layanan.dart';
 import 'ringkasan_pesanan_page.dart';
 
 class BuatPesananPage extends StatefulWidget {
-  const BuatPesananPage({super.key});
+  final Laundry laundry;
+
+  const BuatPesananPage({super.key, required this.laundry});
 
   @override
   State<BuatPesananPage> createState() => _BuatPesananPageState();
 }
 
 class _BuatPesananPageState extends State<BuatPesananPage> {
+  late final _layanan = widget.laundry.layanan
+      .map((layanan) {
+        final harga = layanan.hargaPerKg;
+        if (harga == null) return null;
+        return LayananPesanan(
+          nama: layanan.nama,
+          deskripsi: widget.laundry.nama,
+          hargaPerKg: harga,
+          estimasi: layanan.estimasi,
+          ikon: Icons.local_laundry_service_rounded,
+        );
+      })
+      .whereType<LayananPesanan>()
+      .toList();
   LayananPesanan? layananDipilih;
   final beratController = TextEditingController();
   final catatanController = TextEditingController();
   DateTime? tanggalJemput;
   String? jamJemput;
   TimeOfDay jamAntar = jamAntarDefault;
+
+  @override
+  void initState() {
+    super.initState();
+    _inisialisasiJamAntar();
+  }
+
+  void _inisialisasiJamAntar() {
+    final user = AuthController.instance.currentUser;
+    if (user != null && user.jamAntarDefault.isNotEmpty) {
+      final parts = user.jamAntarDefault.split(':');
+      if (parts.length >= 2) {
+        final h = int.tryParse(parts[0]);
+        final m = int.tryParse(parts[1]);
+        if (h != null && m != null) {
+          jamAntar = TimeOfDay(hour: h, minute: m);
+          return;
+        }
+      }
+    }
+    jamAntar = jamAntarDefault;
+  }
 
   @override
   void dispose() {
@@ -194,7 +233,7 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
             judul: 'Pilih Layanan',
             ikon: Icons.local_laundry_service,
             isi: Column(
-              children: daftarLayanan.map((layanan) {
+              children: _layanan.map((layanan) {
                 return PilihanLayanan(
                   layanan: layanan,
                   dipilih: layananDipilih == layanan,

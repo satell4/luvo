@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../data/dummy_pesanan.dart';
 import '../models/pesanan.dart';
+import '../models/notifikasi.dart';
+import '../services/notifikasi_service.dart';
 import '../services/pesanan_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_rupiah.dart';
@@ -69,6 +71,13 @@ class _RingkasanPesananPageState extends State<RingkasanPesananPage> {
     try {
       final Pesanan hasil = await PesananService.kirimPesanan(widget.pesanan);
       if (!mounted) return;
+      NotifikasiService.instance.tambahNotifikasi(
+        judul: 'Pesanan #${hasil.id ?? ""} Terkirim',
+        pesan:
+            'Pesanan ${widget.pesanan.layanan.nama} berhasil dikirim dan sedang menunggu konfirmasi mitra.',
+        tipe: TipeNotifikasi.konfirmasi,
+        pesananId: hasil.id,
+      );
       tampilkanDialogSukses(hasil);
     } catch (galat) {
       if (!mounted) return;

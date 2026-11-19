@@ -9,6 +9,8 @@ import 'package:printing/printing.dart';
 
 import '../data/dummy_pesanan.dart';
 import '../models/pesanan.dart';
+import '../models/notifikasi.dart';
+import '../services/notifikasi_service.dart';
 import '../services/pesanan_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_rupiah.dart';
@@ -291,7 +293,28 @@ class _KonfirmasiPesananMitraPageState
         pesanan.status = hasil.status;
         pesanan.alasanTolak = hasil.alasanTolak;
       });
-      tampilkanPesan('Pesanan ${teksStatus(hasil.status).toLowerCase()}');
+
+      if (statusBaru == StatusPesanan.diterima) {
+        NotifikasiService.instance.tambahNotifikasi(
+          judul: 'Pesanan #${pesanan.id} Dikonfirmasi Mitra',
+          pesan:
+              'Pesanan dari ${pesanan.namaPelanggan} (${pesanan.layanan.nama}) telah diterima dan siap diproses.',
+          tipe: TipeNotifikasi.konfirmasi,
+          pesananId: pesanan.id,
+          context: context,
+        );
+      } else if (statusBaru == StatusPesanan.ditolak) {
+        NotifikasiService.instance.tambahNotifikasi(
+          judul: 'Pesanan #${pesanan.id} Ditolak',
+          pesan:
+              'Pesanan dari ${pesanan.namaPelanggan} ditolak: ${alasan.isNotEmpty ? alasan : "Kapasitas tidak mencukupi"}.',
+          tipe: TipeNotifikasi.ditolak,
+          pesananId: pesanan.id,
+          context: context,
+        );
+      } else {
+        tampilkanPesan('Pesanan ${teksStatus(hasil.status).toLowerCase()}');
+      }
     } catch (galat) {
       if (!mounted) return;
       tampilkanPesan('Gagal menyimpan: ${PesananService.pesanGagal(galat)}');
