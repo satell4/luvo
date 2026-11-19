@@ -56,6 +56,7 @@ class _RegisterPageState extends State<RegisterPage> {
   String? phoneError;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  bool _isRegistering = false;
 
   static const String _role = 'user';
   String _pinLabel = 'Telkom University / Dayeuhkolot (Default)';
@@ -316,7 +317,7 @@ class _RegisterPageState extends State<RegisterPage> {
     return null;
   }
 
-  void _register() {
+  Future<void> _register() async {
     final name = nameC.text.trim();
     final email = emailC.text.trim();
     final pass = passC.text;
@@ -405,7 +406,9 @@ class _RegisterPageState extends State<RegisterPage> {
         ? lokasiC.text.trim()
         : '${_selectedVillage!.formattedName}, ${_selectedDistrict!.formattedName}, ${_selectedRegency!.formattedName}, ${_selectedProvince!.formattedName}';
 
-    final err = AuthController.instance.register(
+    setState(() => _isRegistering = true);
+
+    final err = await AuthController.instance.register(
       name,
       email,
       pass,
@@ -419,6 +422,9 @@ class _RegisterPageState extends State<RegisterPage> {
       kecamatan: _selectedDistrict!.formattedName,
       desa: _selectedVillage!.formattedName,
     );
+
+    if (!mounted) return;
+    setState(() => _isRegistering = false);
 
     if (err != null) {
       if (err.toLowerCase().contains('email')) {
@@ -1005,11 +1011,20 @@ class _RegisterPageState extends State<RegisterPage> {
               const SizedBox(height: 24),
 
               ElevatedButton(
-                onPressed: _register,
-                child: Text(
-                  'Daftar Sekarang',
-                  style: AppFonts.heading(size: 16, color: Colors.white),
-                ),
+                onPressed: _isRegistering ? null : _register,
+                child: _isRegistering
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        'Daftar Sekarang',
+                        style: AppFonts.heading(size: 16, color: Colors.white),
+                      ),
               ),
             ],
           ),

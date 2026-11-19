@@ -17,6 +17,7 @@ class _LoginPageState extends State<LoginPage> {
   final passC = TextEditingController();
   final emailFocus = FocusNode();
   final passFocus = FocusNode();
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -27,7 +28,7 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void _login() {
+  Future<void> _login() async {
     final email = emailC.text.trim();
     final pass = passC.text.trim();
 
@@ -45,7 +46,13 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    final err = AuthController.instance.login(email, pass);
+    setState(() => _isLoading = true);
+
+    final err = await AuthController.instance.login(email, pass);
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
     if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
     } else {
@@ -167,11 +174,20 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton(
-                  onPressed: _login,
-                  child: Text(
-                    'Login',
-                    style: AppFonts.heading(size: 16, color: Colors.white),
-                  ),
+                  onPressed: _isLoading ? null : _login,
+                  child: _isLoading
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          'Login',
+                          style: AppFonts.heading(size: 16, color: Colors.white),
+                        ),
                 ),
                 const SizedBox(height: 12),
                 TextButton(
