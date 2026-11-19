@@ -43,6 +43,28 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
   TimeOfDay jamAntar = jamAntarDefault;
 
   @override
+  void initState() {
+    super.initState();
+    _inisialisasiJamAntar();
+  }
+
+  void _inisialisasiJamAntar() {
+    final user = AuthController.instance.currentUser;
+    if (user != null && user.jamAntarDefault.isNotEmpty) {
+      final parts = user.jamAntarDefault.split(':');
+      if (parts.length >= 2) {
+        final h = int.tryParse(parts[0]);
+        final m = int.tryParse(parts[1]);
+        if (h != null && m != null) {
+          jamAntar = TimeOfDay(hour: h, minute: m);
+          return;
+        }
+      }
+    }
+    jamAntar = jamAntarDefault;
+  }
+
+  @override
   void dispose() {
     beratController.dispose();
     catatanController.dispose();

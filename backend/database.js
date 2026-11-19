@@ -30,7 +30,7 @@ db.exec(`
   )
 `);
 
-// 2. Tabel Users (Kredensial dan Informasi Pengguna Lengkap)
+// 2. Tabel Users (Kredensial, Wilayah, dan Preferensi Jam Antar)
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,9 +46,15 @@ db.exec(`
     kota TEXT DEFAULT '',
     kecamatan TEXT DEFAULT '',
     desa TEXT DEFAULT '',
+    jam_antar_default TEXT DEFAULT '16:00',
     dibuat_pada TEXT NOT NULL
   )
 `);
+
+// Migrasi kolom jika tabel lama belum memiliki jam_antar_default
+try {
+  db.exec("ALTER TABLE users ADD COLUMN jam_antar_default TEXT DEFAULT '16:00'");
+} catch (_) {}
 
 // Seed default users jika tabel users masih kosong
 const hitungUser = db.prepare('SELECT COUNT(*) AS total FROM users').get().total;
@@ -56,8 +62,8 @@ if (hitungUser === 0) {
   const insertUser = db.prepare(`
     INSERT INTO users (
       name, email, password, role, no_hp, alamat, lokasi,
-      pin_lokasi_maps, provinsi, kota, kecamatan, desa, dibuat_pada
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      pin_lokasi_maps, provinsi, kota, kecamatan, desa, jam_antar_default, dibuat_pada
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   insertUser.run(
@@ -73,6 +79,7 @@ if (hitungUser === 0) {
     'Kabupaten Bandung',
     'Dayeuhkolot',
     'Dayeuhkolot',
+    '16:00',
     new Date().toISOString()
   );
 
@@ -89,6 +96,7 @@ if (hitungUser === 0) {
     'Kabupaten Bandung',
     'Dayeuhkolot',
     'Sukapura',
+    '16:00',
     new Date().toISOString()
   );
 }

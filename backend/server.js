@@ -84,6 +84,7 @@ function userKeJson(baris) {
     kota: baris.kota || '',
     kecamatan: baris.kecamatan || '',
     desa: baris.desa || '',
+    jamAntarDefault: baris.jam_antar_default || '16:00',
     dibuatPada: baris.dibuat_pada || '',
   };
 }
@@ -232,7 +233,51 @@ app.get('/api/auth/me/:id', (req, res) => {
   res.json(userKeJson(user));
 });
 
-// 4. Daftar Semua User (Admin / Debugging)
+// 4. Update Jam Pengantaran Default Pengguna
+app.patch('/api/auth/me/:id/jam-antar', (req, res) => {
+  const id = req.params.id;
+  const jamAntarDefault = (req.body || {}).jamAntarDefault || '16:00';
+  const user = cariUserById(id);
+  if (!user) {
+    return res.status(404).json({ pesan: 'Pengguna tidak ditemukan' });
+  }
+
+  db.prepare('UPDATE users SET jam_antar_default = ? WHERE id = ?').run(jamAntarDefault, id);
+  catat(`   Preferensi jam antar user #${id} (${user.name}) diubah ke: ${jamAntarDefault}`);
+
+  res.json({
+    pesan: 'Jam pengantaran default berhasil disimpan',
+    user: userKeJson(cariUserById(id)),
+  });
+});
+
+app.patch('/api/auth/jam-antar', (req, res) => {
+  const data = req.body || {};
+  const email = (data.email || '').trim().toLowerCase();
+  const id = data.id;
+  const jamAntarDefault = data.jamAntarDefault || '16:00';
+
+  let user = null;
+  if (id) {
+    user = cariUserById(id);
+  } else if (email) {
+    user = cariUserByEmail(email);
+  }
+
+  if (!user) {
+    return res.status(404).json({ pesan: 'Pengguna tidak ditemukan' });
+  }
+
+  db.prepare('UPDATE users SET jam_antar_default = ? WHERE id = ?').run(jamAntarDefault, user.id);
+  catat(`   Preferensi jam antar user #${user.id} (${user.name}) diubah ke: ${jamAntarDefault}`);
+
+  res.json({
+    pesan: 'Jam pengantaran default berhasil disimpan',
+    user: userKeJson(cariUserById(user.id)),
+  });
+});
+
+// 5. Daftar Semua User (Admin / Debugging)
 app.get('/api/auth/users', (req, res) => {
   const users = db.prepare('SELECT id, name, email, role, no_hp, alamat, lokasi, pin_lokasi_maps, provinsi, kota, kecamatan, desa, dibuat_pada FROM users ORDER BY id ASC').all();
   res.json(users.map(userKeJson));
