@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../controllers/auth_controller.dart';
 import '../widgets/navbar.dart';
 import '../data/katalog_laundry_repository.dart';
@@ -8,6 +9,7 @@ import '../models/laundry.dart';
 import '../models/pesanan.dart';
 import '../data/dummy_pesanan.dart';
 import '../utils/format_rupiah.dart';
+import '../services/pesanan_service.dart';
 import 'order_menu_page.dart';
 import 'detail_laundry_page.dart';
 import 'buat_pesanan_page.dart';
@@ -29,14 +31,6 @@ class _DashboardPageState extends State<DashboardPage> {
   final _repository = const KatalogLaundryRepository();
   late Future<List<Laundry>> _katalog;
 
-  @override
-  void initState() {
-    super.initState();
-    if (user?.role != 'merchant') {
-      _katalog = _repository.ambilKatalog();
-    }
-  }
-
   void _bukaDetail(Laundry laundry) {
     Navigator.push(
       context,
@@ -46,19 +40,62 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  List<Pesanan> get pesananMasuk => [
-    Pesanan(
-      namaPelanggan: namaPelangganDummy,
-      alamat: alamatDummy,
-      jarakKm: jarakDummy,
-      layanan: daftarLayanan[1],
-      beratKg: 3.5,
-      catatan: 'Pisahkan pakaian putih',
-      tanggalJemput: DateTime.now(),
-      jamJemput: '08.00 - 10.00',
-      jamAntar: jamAntarDefault,
-    ),
-  ];
+  List<Pesanan> semuaPesanan = [];
+  bool memuatPesanan = false;
+  String? galatPesanan;
+
+  @override
+  void initState() {
+    super.initState();
+    if (user?.role == 'merchant') {
+      muatPesanan();
+    } else {
+      _katalog = _repository.ambilKatalog();
+    }
+  }
+
+  Future<void> muatPesanan() async {
+    setState(() {
+      memuatPesanan = true;
+      galatPesanan = null;
+    });
+
+    try {
+      final List<Pesanan> hasil = await PesananService.ambilSemuaPesanan();
+      if (!mounted) return;
+      setState(() {
+        semuaPesanan = hasil;
+      });
+    } catch (galat) {
+      if (!mounted) return;
+      setState(() {
+        galatPesanan = PesananService.pesanGagal(galat);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          memuatPesanan = false;
+        });
+      }
+    }
+  }
+
+  List<Pesanan> get pesananHariIni {
+    final DateTime sekarang = DateTime.now();
+    return semuaPesanan.where((p) {
+      final DateTime? tanggal = p.dibuatPada;
+      return tanggal != null &&
+          tanggal.year == sekarang.year &&
+          tanggal.month == sekarang.month &&
+          tanggal.day == sekarang.day;
+    }).toList();
+  }
+
+  List<Pesanan> get pesananMasuk {
+    return semuaPesanan
+        .where((p) => p.status == StatusPesanan.menungguKonfirmasi)
+        .toList();
+  }
 
   Widget _header(bool isMerchant) {
     return Row(
@@ -93,9 +130,12 @@ class _DashboardPageState extends State<DashboardPage> {
                     color: AppColors.primary,
                   ),
                   const SizedBox(width: 2),
-                  Text(
-                    'Bandung, Jawa Barat',
-                    style: AppFonts.body(size: 12, weight: FontWeight.w600),
+                  Flexible(
+                    child: Text(
+                      'Bandung, Jawa Barat',
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.body(size: 12, weight: FontWeight.w600),
+                    ),
                   ),
                   const Icon(Icons.keyboard_arrow_down_rounded, size: 16),
                 ],
@@ -137,6 +177,61 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
+  Widget _judulPesananMasuk() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: Text(
+            'Pesanan Masuk',
+            overflow: TextOverflow.ellipsis,
+            style: AppFonts.heading(size: 17),
+          ),
+        ),
+        GestureDetector(
+          onTap: memuatPesanan ? null : muatPesanan,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.primarySoft,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                memuatPesanan
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.primary,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.refresh_rounded,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                const SizedBox(width: 6),
+                Text(
+                  memuatPesanan
+                      ? 'Memuat...'
+                      : '${pesananMasuk.length} menunggu',
+                  style: AppFonts.body(
+                    size: 12,
+                    weight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _judulBagian(String judul, String keterangan) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -156,12 +251,15 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Widget _kartuPesananMasuk(Pesanan pesanan) {
     return GestureDetector(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => KonfirmasiPesananMitraPage(pesanan: pesanan),
-        ),
-      ),
+      onTap: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => KonfirmasiPesananMitraPage(pesanan: pesanan),
+          ),
+        );
+        muatPesanan();
+      },
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(14),
@@ -347,9 +445,14 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _ringkasanMerchant(List<Pesanan> pesanan) {
+  Widget _ringkasanMerchant() {
+    final List<Pesanan> hariIni = pesananHariIni;
+    final List<Pesanan> diterima = hariIni
+        .where((p) => p.status == StatusPesanan.diterima)
+        .toList();
+
     int totalPemasukan = 0;
-    for (final p in pesanan) {
+    for (final p in diterima) {
       totalPemasukan += _totalPesanan(p);
     }
 
@@ -357,7 +460,7 @@ class _DashboardPageState extends State<DashboardPage> {
       children: [
         _kartuRingkasan(
           label: 'Pesanan masuk hari ini',
-          nilai: '${pesanan.length} pesanan',
+          nilai: '${hariIni.length} pesanan',
           ikon: Icons.inventory_2_rounded,
           warna: AppColors.primary,
         ),
@@ -367,22 +470,63 @@ class _DashboardPageState extends State<DashboardPage> {
           nilai: formatRupiah(totalPemasukan),
           ikon: Icons.account_balance_wallet_rounded,
           warna: AppColors.accent,
-          onTap: () => _lihatDetailPemasukan(pesanan, totalPemasukan),
+          onTap: () => _lihatDetailPemasukan(diterima, totalPemasukan),
         ),
       ],
     );
   }
 
+  Widget _keteranganPesanan(IconData ikon, String teks) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      child: Column(
+        children: [
+          Icon(ikon, size: 44, color: AppColors.teksAbu),
+          const SizedBox(height: 8),
+          Text(
+            teks,
+            textAlign: TextAlign.center,
+            style: AppFonts.body(color: AppColors.teksAbu),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _daftarPesananMasuk() {
+    final List<Pesanan> pesanan = pesananMasuk;
+
+    if (memuatPesanan && semuaPesanan.isEmpty) {
+      return [
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ];
+    }
+    if (galatPesanan != null) {
+      return [
+        _keteranganPesanan(Icons.cloud_off_rounded, galatPesanan!),
+        OutlinedButton(onPressed: muatPesanan, child: const Text('Coba Lagi')),
+      ];
+    }
+    if (pesanan.isEmpty) {
+      return [
+        _keteranganPesanan(Icons.inbox_rounded, 'Belum ada pesanan masuk.'),
+      ];
+    }
+    return pesanan.map(_kartuPesananMasuk).toList();
+  }
+
   List<Widget> _buildMerchantHome() {
-    final pesanan = pesananMasuk;
     return [
       _header(true),
       const SizedBox(height: 20),
-      _ringkasanMerchant(pesanan),
+      _ringkasanMerchant(),
       const SizedBox(height: 24),
-      _judulBagian('Pesanan Masuk', '${pesanan.length} pesanan'),
+      _judulPesananMasuk(),
       const SizedBox(height: 12),
-      ...pesanan.map(_kartuPesananMasuk),
+      ..._daftarPesananMasuk(),
     ];
   }
 
@@ -562,9 +706,17 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Widget _buildHome(bool isMerchant) {
     const padding = EdgeInsets.fromLTRB(20, 16, 20, 20);
+
     return SafeArea(
       child: isMerchant
-          ? ListView(padding: padding, children: _buildMerchantHome())
+          ? RefreshIndicator(
+              onRefresh: muatPesanan,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: padding,
+                children: _buildMerchantHome(),
+              ),
+            )
           : FutureBuilder<List<Laundry>>(
               future: _katalog,
               builder: (context, snapshot) => ListView(
