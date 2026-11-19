@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../controllers/auth_controller.dart';
 import 'package:flutter/services.dart';
 import '../widgets/navbar.dart';
-import '../widgets/kartu_laundry.dart';
+import '../data/katalog_laundry_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_fonts.dart';
 import '../models/laundry.dart';
@@ -10,7 +10,6 @@ import '../models/pesanan.dart';
 import '../data/dummy_pesanan.dart';
 import '../utils/format_rupiah.dart';
 import 'order_menu_page.dart';
-import 'katalog_laundry_page.dart' show daftarLaundry;
 import 'detail_laundry_page.dart';
 import 'konfirmasi_pesanan_mitra_page.dart';
 import 'profile_page.dart';
@@ -29,7 +28,18 @@ class _DashboardPageState extends State<DashboardPage> {
 
   final user = AuthController.instance.currentUser;
 
-  List<Laundry> get hasilPencarian {
+  final _repository = const KatalogLaundryRepository();
+  late Future<List<Laundry>> _katalog;
+
+  @override
+  void initState() {
+    super.initState();
+    if (user?.role != 'merchant') {
+      _katalog = _repository.ambilKatalog();
+    }
+  }
+
+  List<Laundry> hasilPencarian(List<Laundry> daftarLaundry) {
     final kataKunci = searchC.text.toLowerCase().trim();
 
     if (kataKunci.isEmpty) {
@@ -38,7 +48,10 @@ class _DashboardPageState extends State<DashboardPage> {
 
     return daftarLaundry.where((laundry) {
       return laundry.nama.toLowerCase().contains(kataKunci) ||
-          laundry.lokasi.toLowerCase().contains(kataKunci);
+          laundry.lokasi.toLowerCase().contains(kataKunci) ||
+          laundry.layanan.any(
+            (layanan) => layanan.nama.toLowerCase().contains(kataKunci),
+          );
     }).toList();
   }
 
@@ -59,18 +72,18 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   List<Pesanan> get pesananMasuk => [
-        Pesanan(
-          namaPelanggan: namaPelangganDummy,
-          alamat: alamatDummy,
-          jarakKm: jarakDummy,
-          layanan: daftarLayanan[1],
-          beratKg: 3.5,
-          catatan: 'Pisahkan pakaian putih',
-          tanggalJemput: DateTime.now(),
-          jamJemput: '08.00 - 10.00',
-          jamAntar: jamAntarDefault,
-        ),
-      ];
+    Pesanan(
+      namaPelanggan: namaPelangganDummy,
+      alamat: alamatDummy,
+      jarakKm: jarakDummy,
+      layanan: daftarLayanan[1],
+      beratKg: 3.5,
+      catatan: 'Pisahkan pakaian putih',
+      tanggalJemput: DateTime.now(),
+      jamJemput: '08.00 - 10.00',
+      jamAntar: jamAntarDefault,
+    ),
+  ];
 
   Widget _header(bool isMerchant) {
     return Row(
@@ -201,7 +214,10 @@ class _DashboardPageState extends State<DashboardPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(pesanan.namaPelanggan, style: AppFonts.heading(size: 15)),
+                  Text(
+                    pesanan.namaPelanggan,
+                    style: AppFonts.heading(size: 15),
+                  ),
                   const SizedBox(height: 2),
                   Text(
                     '${pesanan.layanan.nama} · ${pesanan.beratKg} kg',
@@ -395,8 +411,8 @@ class _DashboardPageState extends State<DashboardPage> {
     ];
   }
 
-  List<Widget> _buildUserHome() {
-    final hasil = hasilPencarian;
+  List<Widget> _buildUserHome(AsyncSnapshot<List<Laundry>> katalog) {
+    final hasil = hasilPencarian(katalog.data ?? const []);
     return [
       _header(false),
       const SizedBox(height: 20),
@@ -410,8 +426,11 @@ class _DashboardPageState extends State<DashboardPage> {
         onTapOutside: (_) => FocusScope.of(context).unfocus(),
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
-          hintText: 'Cari nama atau lokasi laundry...',
-          prefixIcon: const Icon(Icons.search_rounded, color: AppColors.primary),
+          hintText: 'Cari layanan, laundry, atau lokasi',
+          prefixIcon: const Icon(
+            Icons.search_rounded,
+            color: AppColors.primary,
+          ),
           suffixIcon: searchC.text.isNotEmpty
               ? IconButton(
                   onPressed: () {
@@ -425,33 +444,62 @@ class _DashboardPageState extends State<DashboardPage> {
         ),
       ),
       const SizedBox(height: 24),
-      _judulBagian('Laundry Terdekat', '${hasil.length} tersedia'),
+      Text('Katalog Layanan', style: AppFonts.heading(size: 17)),
       const SizedBox(height: 12),
-      if (hasil.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 32),
-          child: Column(
-            children: [
-              const Icon(
-                Icons.search_off_rounded,
-                size: 48,
-                color: AppColors.teksAbu,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Laundry tidak ditemukan.',
-                style: AppFonts.body(color: AppColors.teksAbu),
-              ),
-            ],
-          ),
+      if (_repository.modeDemo) const Text('Data demo'),
+      if (katalog.connectionState == ConnectionState.waiting)
+        const Center(child: CircularProgressIndicator())
+      else if (katalog.hasError)
+        Column(
+          children: [
+            const Text('Katalog gagal dimuat.'),
+            TextButton(
+              onPressed: () {
+                setState(() => _katalog = _repository.ambilKatalog());
+              },
+              child: const Text('Coba lagi'),
+            ),
+          ],
+        )
+      else if (hasil.isEmpty)
+        Text(
+          searchC.text.trim().isEmpty
+              ? 'Belum ada laundry tersedia.'
+              : 'Hasil pencarian tidak ditemukan.',
         )
       else
-        ...hasil.map(
-          (laundry) => KartuLaundry(
-            laundry: laundry,
+        for (final laundry in hasil) ...[
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(laundry.nama, style: AppFonts.heading(size: 16)),
+            subtitle: Text(laundry.lokasi),
+            trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => _bukaDetail(laundry),
           ),
-        ),
+          if (laundry.layanan.isEmpty)
+            const Text('Belum ada layanan tersedia.'),
+          for (final layanan in laundry.layanan)
+            if (layanan.nama.toLowerCase().contains(
+                  searchC.text.trim().toLowerCase(),
+                ) ||
+                laundry.nama.toLowerCase().contains(
+                  searchC.text.trim().toLowerCase(),
+                ) ||
+                laundry.lokasi.toLowerCase().contains(
+                  searchC.text.trim().toLowerCase(),
+                ))
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.local_laundry_service_rounded),
+                  title: Text(layanan.nama),
+                  subtitle: Text(
+                    laundry.nama + ' - Estimasi ' + layanan.estimasi,
+                  ),
+                  trailing: Text(layanan.harga),
+                  onTap: () => _bukaDetail(laundry),
+                ),
+              ),
+        ],
     ];
   }
 
@@ -481,11 +529,17 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Widget _buildHome(bool isMerchant) {
+    const padding = EdgeInsets.fromLTRB(20, 16, 20, 20);
     return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-        children: isMerchant ? _buildMerchantHome() : _buildUserHome(),
-      ),
+      child: isMerchant
+          ? ListView(padding: padding, children: _buildMerchantHome())
+          : FutureBuilder<List<Laundry>>(
+              future: _katalog,
+              builder: (context, snapshot) => ListView(
+                padding: padding,
+                children: _buildUserHome(snapshot),
+              ),
+            ),
     );
   }
 }
