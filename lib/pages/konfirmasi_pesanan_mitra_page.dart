@@ -56,7 +56,7 @@ class _KonfirmasiPesananMitraPageState
 
   Color warnaStatus() {
     if (pesanan.status == StatusPesanan.diterima) {
-      return AppColors.secondary;
+      return AppColors.accent;
     }
     if (pesanan.status == StatusPesanan.ditolak) {
       return AppColors.merah;

@@ -16,6 +16,27 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
+  Widget _barisInfo(IconData ikon, String label, String isi) {
+    return ListTile(
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: AppColors.primarySoft,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(ikon, color: AppColors.primary, size: 20),
+      ),
+      title: Text(
+        label,
+        style: AppFonts.body(color: AppColors.teksAbu, size: 12),
+      ),
+      subtitle: Text(
+        isi,
+        style: AppFonts.body(size: 15, weight: FontWeight.w600),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = AuthController.instance.currentUser;
@@ -26,109 +47,107 @@ class ProfilePage extends StatelessWidget {
     final roleText = isMerchant ? 'Merchant' : 'User';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        backgroundColor: AppColors.secondary,
-        foregroundColor: Colors.white,
-        centerTitle: true,
-        title: Text(
-          'Profil',
-          style: AppFonts.heading(size: 20, color: Colors.white),
-        ),
+        title: const Text('Akun'),
       ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Column(
-                children: [
-                  CircleAvatar(
-                    radius: 40,
-                    backgroundColor: const Color(0xFFEBF1FA),
-                    child: Icon(
-                      isMerchant ? Icons.storefront : Icons.person,
-                      size: 44,
-                      color: AppColors.secondary,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    name,
-                    style: AppFonts.heading(size: 20),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    email,
-                    style: AppFonts.body(color: Colors.grey),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: AppColors.gradien,
+              borderRadius: BorderRadius.circular(24),
             ),
-            const SizedBox(height: 20),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.badge_outlined, color: AppColors.secondary),
-                    title: Text('Nama', style: AppFonts.body(color: Colors.grey, size: 12)),
-                    subtitle: Text(name, style: AppFonts.body(size: 15, color: Colors.black87)),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 34,
+                  backgroundColor: AppColors.putih,
+                  child: Icon(
+                    isMerchant ? Icons.storefront_rounded : Icons.person_rounded,
+                    size: 36,
+                    color: AppColors.primary,
                   ),
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.email_outlined, color: AppColors.secondary),
-                    title: Text('Email', style: AppFonts.body(color: Colors.grey, size: 12)),
-                    subtitle: Text(email, style: AppFonts.body(size: 15, color: Colors.black87)),
-                  ),
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: Icon(
-                      isMerchant ? Icons.storefront_outlined : Icons.account_circle_outlined,
-                      color: AppColors.secondary,
-                    ),
-                    title: Text('Peran Akun', style: AppFonts.body(color: Colors.grey, size: 12)),
-                    subtitle: Text(roleText, style: AppFonts.body(size: 15, color: Colors.black87)),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => _logout(context),
-                icon: const Icon(Icons.logout, color: Colors.white),
-                label: Text(
-                  'Logout',
-                  style: AppFonts.heading(size: 16, color: Colors.white),
                 ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFD32F2F),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: AppFonts.heading(size: 18, color: AppColors.putih),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        email,
+                        style: AppFonts.body(
+                          size: 13,
+                          color: AppColors.putih.withValues(alpha: 0.85),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          roleText,
+                          style: AppFonts.body(
+                            size: 11,
+                            weight: FontWeight.w700,
+                            color: AppColors.putih,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  elevation: 0,
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 20),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.putih,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              children: [
+                _barisInfo(Icons.badge_outlined, 'Nama', name),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                _barisInfo(Icons.email_outlined, 'Email', email),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                _barisInfo(
+                  isMerchant
+                      ? Icons.storefront_outlined
+                      : Icons.account_circle_outlined,
+                  'Peran Akun',
+                  roleText,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          OutlinedButton.icon(
+            onPressed: () => _logout(context),
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Logout'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.merah,
+              side: const BorderSide(color: AppColors.merah),
+              minimumSize: const Size(double.infinity, 52),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -16,11 +16,15 @@ class Laundry {
   final String lokasi;
   final String jamOperasional;
   final List<Layanan> layanan;
+  final double rating;
+  final double jarakKm;
 
   const Laundry({
     required this.nama,
     required this.lokasi,
     required this.jamOperasional,
     required this.layanan,
+    this.rating = 4.5,
+    this.jarakKm = 1.0,
   });
 }

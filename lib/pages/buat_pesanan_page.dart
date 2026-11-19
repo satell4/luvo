@@ -132,7 +132,7 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
         return AlertDialog(
           icon: const Icon(
             Icons.check_circle,
-            color: AppColors.secondary,
+            color: AppColors.primary,
             size: 64,
           ),
           title: const Text('Pesanan Terkirim'),
@@ -300,7 +300,7 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
                         slot.tersedia ? slot.jam : '${slot.jam} (penuh)',
                       ),
                       selected: jamJemput == slot.jam,
-                      selectedColor: AppColors.secondary,
+                      selectedColor: AppColors.primary,
                       checkmarkColor: AppColors.putih,
                       labelStyle: TextStyle(
                         color: jamJemput == slot.jam

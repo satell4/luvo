@@ -66,11 +66,7 @@ class _RegisterPageState extends State<RegisterPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: AppColors.secondary),
-      ),
+      appBar: AppBar(),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -80,7 +76,7 @@ class _RegisterPageState extends State<RegisterPage> {
               Text('Daftar Akun', style: AppFonts.heading(size: 28)),
               Text(
                 'Pilih peran sebagai User atau Merchant',
-                style: AppFonts.body(color: Colors.grey),
+                style: AppFonts.body(color: AppColors.teksAbu),
               ),
               const SizedBox(height: 24),
               TextField(
@@ -101,12 +97,12 @@ class _RegisterPageState extends State<RegisterPage> {
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFDCDCDC)),
+                    borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: const BorderSide(
-                      color: AppColors.secondary,
+                      color: AppColors.primary,
                       width: 2,
                     ),
                   ),
@@ -133,12 +129,12 @@ class _RegisterPageState extends State<RegisterPage> {
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFDCDCDC)),
+                    borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: const BorderSide(
-                      color: AppColors.secondary,
+                      color: AppColors.primary,
                       width: 2,
                     ),
                   ),
@@ -164,12 +160,12 @@ class _RegisterPageState extends State<RegisterPage> {
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFDCDCDC)),
+                    borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: const BorderSide(
-                      color: AppColors.secondary,
+                      color: AppColors.primary,
                       width: 2,
                     ),
                   ),
@@ -186,7 +182,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         child: Text('User', style: AppFonts.body()),
                       ),
                       selected: role == 'user',
-                      selectedColor: AppColors.primary,
+                      selectedColor: AppColors.primarySoft,
                       onSelected: (_) => setState(() => role = 'user'),
                     ),
                   ),
@@ -197,7 +193,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         child: Text('Merchant', style: AppFonts.body()),
                       ),
                       selected: role == 'merchant',
-                      selectedColor: AppColors.primary,
+                      selectedColor: AppColors.primarySoft,
                       onSelected: (_) => setState(() => role = 'merchant'),
                     ),
                   ),
@@ -205,14 +201,6 @@ class _RegisterPageState extends State<RegisterPage> {
               ),
               const SizedBox(height: 24),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.secondary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
                 onPressed: _register,
                 child: Text(
                   'Daftar Sekarang',

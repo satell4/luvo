@@ -8,13 +8,17 @@ class AppTheme {
     fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
     scaffoldBackgroundColor: AppColors.background,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: AppColors.secondary,
-      primary: AppColors.secondary,
-      secondary: AppColors.primary,
+      seedColor: AppColors.primary,
+      primary: AppColors.primary,
+      secondary: AppColors.accent,
+      surface: AppColors.putih,
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: AppColors.putih,
+      backgroundColor: AppColors.background,
       foregroundColor: AppColors.teks,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
       centerTitle: true,
       titleTextStyle: GoogleFonts.poppins(
         fontSize: 18,
@@ -35,23 +39,70 @@ class AppTheme {
       ),
       bodyMedium: GoogleFonts.plusJakartaSans(fontSize: 14),
     ),
-    elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.secondary,
-        foregroundColor: AppColors.putih,
-        minimumSize: const Size(double.infinity, 50),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    cardTheme: CardThemeData(
+      color: AppColors.putih,
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: AppColors.border),
       ),
     ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.putih,
+        disabledBackgroundColor: AppColors.border,
+        disabledForegroundColor: AppColors.teksAbu,
+        elevation: 0,
+        minimumSize: const Size(double.infinity, 52),
+        shape: const StadiumBorder(),
+        textStyle: GoogleFonts.poppins(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.primary,
+        side: const BorderSide(color: AppColors.border),
+        shape: const StadiumBorder(),
+        minimumSize: const Size(0, 48),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: AppColors.putih,
+      selectedColor: AppColors.primary,
+      side: const BorderSide(color: AppColors.border),
+      shape: const StadiumBorder(),
+      labelStyle: GoogleFonts.plusJakartaSans(fontSize: 13),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: AppColors.putih,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: AppColors.teks,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
     inputDecorationTheme: InputDecorationTheme(
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      filled: true,
+      fillColor: AppColors.putih,
+      hintStyle: GoogleFonts.plusJakartaSans(color: AppColors.teksAbu),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.primary),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.border),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.secondary, width: 2),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.primary, width: 2),
       ),
     ),
   );

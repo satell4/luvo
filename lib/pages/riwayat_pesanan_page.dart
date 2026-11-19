@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_fonts.dart';
 
 class RiwayatPesananPage extends StatefulWidget {
   const RiwayatPesananPage({super.key});
@@ -36,89 +37,139 @@ class _RiwayatPesananPageState extends State<RiwayatPesananPage> {
         (filter == 'Selesai' && p['status'] == 'Selesai')).toList();
 
     return Scaffold(
-      backgroundColor: AppColors.putih,
-      appBar: AppBar(
-        title: const Text('Riwayat Pesanan',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        backgroundColor: AppColors.secondary,
-        foregroundColor: AppColors.putih,
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('Riwayat Pesanan')),
       body: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Wrap(
               spacing: 8,
-              children: ['Semua', 'Diproses', 'Selesai'].map((item) =>
-                ChoiceChip(
+              children: ['Semua', 'Diproses', 'Selesai'].map((item) {
+                final aktif = filter == item;
+                return ChoiceChip(
                   label: Text(item),
-                  selected: filter == item,
-                  selectedColor: AppColors.primary,
+                  selected: aktif,
+                  showCheckmark: false,
+                  labelStyle: AppFonts.body(
+                    size: 13,
+                    weight: FontWeight.w600,
+                    color: aktif ? AppColors.putih : AppColors.teksAbu,
+                  ),
                   onSelected: (_) => setState(() => filter = item),
-                ),
-              ).toList(),
+                );
+              }).toList(),
             ),
             const SizedBox(height: 12),
             Expanded(
               child: data.isEmpty
-                  ? const Center(child: Text('Belum ada riwayat pesanan.'))
+                  ? Center(
+                      child: Text(
+                        'Belum ada riwayat pesanan.',
+                        style: AppFonts.body(color: AppColors.teksAbu),
+                      ),
+                    )
                   : ListView.builder(
                       itemCount: data.length,
                       itemBuilder: (context, index) {
                         final p = data[index];
                         final selesai = p['status'] == 'Selesai';
+                        final warna =
+                            selesai ? AppColors.accent : AppColors.primary;
 
-                        return Card(
-                          color: AppColors.primary,
-                          elevation: 0,
+                        return Container(
                           margin: const EdgeInsets.only(bottom: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppColors.putih,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: AppColors.border),
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(p['laundry']!,
-                                        style: const TextStyle(
-                                          color: AppColors.secondary,
-                                          fontWeight: FontWeight.bold,
-                                        )),
-                                    Text(selesai ? 'Selesai' : 'Diproses',
-                                        style: TextStyle(
-                                          color: selesai
-                                              ? Colors.green
-                                              : AppColors.secondary,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12,
-                                        )),
-                                  ],
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primarySoft,
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: const Icon(
+                                      Icons.local_laundry_service_rounded,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          p['laundry']!,
+                                          style: AppFonts.heading(size: 15),
+                                        ),
+                                        Text(
+                                          p['tanggal']!,
+                                          style: AppFonts.body(
+                                            size: 12,
+                                            color: AppColors.teksAbu,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: warna.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      selesai ? 'Selesai' : 'Diproses',
+                                      style: AppFonts.body(
+                                        size: 11,
+                                        weight: FontWeight.w700,
+                                        color: warna,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 12),
+                                child: Divider(
+                                  height: 1,
+                                  color: AppColors.border,
                                 ),
-                                const SizedBox(height: 10),
-                                Text(p['layanan']!),
-                                Text(p['tanggal']!,
-                                    style: const TextStyle(
+                              ),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    p['layanan']!,
+                                    style: AppFonts.body(
+                                      size: 13,
                                       color: AppColors.teksAbu,
-                                      fontSize: 12,
-                                    )),
-                                const Divider(color: Colors.white, height: 20),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    const Text('Total'),
-                                    Text(p['harga']!,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        )),
-                                  ],
-                                ),
-                              ],
-                            ),
+                                    ),
+                                  ),
+                                  Text(
+                                    p['harga']!,
+                                    style: AppFonts.heading(
+                                      size: 15,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         );
                       },

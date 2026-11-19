@@ -9,7 +9,7 @@ class PreviewPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFDCDCDC), // Primary
+      backgroundColor: const Color(0xFFF6F7FB), // Primary
       appBar: AppBar(
         title: const Text(
           'Preview Foto Cucian',
@@ -19,7 +19,7 @@ class PreviewPage extends StatelessWidget {
             color: Colors.white,
           ),
         ),
-        backgroundColor: const Color(0xFF0147AD), // Secondary
+        backgroundColor: const Color(0xFF6366F1), // Secondary
         iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
       ),
@@ -40,21 +40,21 @@ class PreviewPage extends StatelessWidget {
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-            color: const Color(0xFFDCDCDC), // Primary
+            color: const Color(0xFFE5E7EB), // Primary
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFF0147AD),
+                    foregroundColor: const Color(0xFF6366F1),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
                       vertical: 12,
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
-                      side: const BorderSide(color: Color(0xFF0147AD)),
+                      side: const BorderSide(color: Color(0xFF6366F1)),
                     ),
                   ),
                   onPressed: () => Navigator.pop(context),
@@ -69,7 +69,7 @@ class PreviewPage extends StatelessWidget {
                 ),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0147AD), // Secondary
+                    backgroundColor: const Color(0xFF6366F1), // Secondary
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,

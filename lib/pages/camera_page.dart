@@ -52,7 +52,7 @@ class _CameraPageState extends State<CameraPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFDCDCDC), // Primary
+      backgroundColor: const Color(0xFFF6F7FB), // Primary
       appBar: AppBar(
         title: const Text(
           'Dokumentasi Cucian',
@@ -62,7 +62,7 @@ class _CameraPageState extends State<CameraPage> {
             color: Colors.white,
           ),
         ),
-        backgroundColor: const Color(0xFF0147AD), // Secondary
+        backgroundColor: const Color(0xFF6366F1), // Secondary
         iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
       ),
@@ -76,10 +76,10 @@ class _CameraPageState extends State<CameraPage> {
                 Container(
                   height: 120,
                   width: double.infinity,
-                  color: const Color(0xFFDCDCDC), // Primary
+                  color: const Color(0xFFE5E7EB), // Primary
                   child: Center(
                     child: FloatingActionButton(
-                      backgroundColor: const Color(0xFF0147AD), // Secondary
+                      backgroundColor: const Color(0xFF6366F1), // Secondary
                       onPressed: _takePicture,
                       child: const Icon(
                         Icons.camera_alt,
@@ -93,7 +93,7 @@ class _CameraPageState extends State<CameraPage> {
             );
           } else {
             return const Center(
-              child: CircularProgressIndicator(color: Color(0xFF0147AD)),
+              child: CircularProgressIndicator(color: Color(0xFF6366F1)),
             );
           }
         },

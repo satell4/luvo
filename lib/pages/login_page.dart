@@ -68,10 +68,39 @@ class _LoginPageState extends State<LoginPage> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Center(
+                  child: Container(
+                    width: 76,
+                    height: 76,
+                    decoration: BoxDecoration(
+                      gradient: AppColors.gradien,
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primary.withValues(alpha: 0.3),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.local_laundry_service_rounded,
+                      color: AppColors.putih,
+                      size: 40,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Luvo',
+                  textAlign: TextAlign.center,
+                  style: AppFonts.heading(size: 16, color: AppColors.primary),
+                ),
+                const SizedBox(height: 28),
                 Text('Masuk', style: AppFonts.heading(size: 28)),
                 Text(
                   'Silakan login ke akun Anda',
-                  style: AppFonts.body(color: Colors.grey),
+                  style: AppFonts.body(color: AppColors.teksAbu),
                 ),
                 const SizedBox(height: 24),
                 TextField(
@@ -94,12 +123,12 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFDCDCDC)),
+                      borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(
-                        color: AppColors.secondary,
+                        color: AppColors.primary,
                         width: 2,
                       ),
                     ),
@@ -125,12 +154,12 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFDCDCDC)),
+                      borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(
-                        color: AppColors.secondary,
+                        color: AppColors.primary,
                         width: 2,
                       ),
                     ),
@@ -138,14 +167,6 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.secondary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
                   onPressed: _login,
                   child: Text(
                     'Login',
@@ -160,7 +181,7 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                   child: Text(
                     'Belum punya akun? Daftar',
-                    style: AppFonts.body(color: AppColors.secondary),
+                    style: AppFonts.body(color: AppColors.primary),
                   ),
                 ),
               ],
