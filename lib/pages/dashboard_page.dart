@@ -39,20 +39,13 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
-  List<Laundry> hasilPencarian(List<Laundry> daftarLaundry) {
-    final kataKunci = searchC.text.toLowerCase().trim();
+  bool _mitraCocok(Laundry laundry, String kataKunci) {
+    return laundry.nama.toLowerCase().contains(kataKunci) ||
+        laundry.lokasi.toLowerCase().contains(kataKunci);
+  }
 
-    if (kataKunci.isEmpty) {
-      return daftarLaundry;
-    }
-
-    return daftarLaundry.where((laundry) {
-      return laundry.nama.toLowerCase().contains(kataKunci) ||
-          laundry.lokasi.toLowerCase().contains(kataKunci) ||
-          laundry.layanan.any(
-            (layanan) => layanan.nama.toLowerCase().contains(kataKunci),
-          );
-    }).toList();
+  bool _layananCocok(Layanan layanan, String kataKunci) {
+    return layanan.nama.toLowerCase().contains(kataKunci);
   }
 
   @override
@@ -412,7 +405,16 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   List<Widget> _buildUserHome(AsyncSnapshot<List<Laundry>> katalog) {
-    final hasil = hasilPencarian(katalog.data ?? const []);
+    final kataKunci = searchC.text.trim().toLowerCase();
+    final hasil = (katalog.data ?? const <Laundry>[])
+        .where(
+          (laundry) =>
+              _mitraCocok(laundry, kataKunci) ||
+              laundry.layanan.any(
+                (layanan) => _layananCocok(layanan, kataKunci),
+              ),
+        )
+        .toList();
     return [
       _header(false),
       const SizedBox(height: 20),
@@ -479,21 +481,14 @@ class _DashboardPageState extends State<DashboardPage> {
           if (laundry.layanan.isEmpty)
             const Text('Belum ada layanan tersedia.'),
           for (final layanan in laundry.layanan)
-            if (layanan.nama.toLowerCase().contains(
-                  searchC.text.trim().toLowerCase(),
-                ) ||
-                laundry.nama.toLowerCase().contains(
-                  searchC.text.trim().toLowerCase(),
-                ) ||
-                laundry.lokasi.toLowerCase().contains(
-                  searchC.text.trim().toLowerCase(),
-                ))
+            if (_mitraCocok(laundry, kataKunci) ||
+                _layananCocok(layanan, kataKunci))
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.local_laundry_service_rounded),
                   title: Text(layanan.nama),
                   subtitle: Text(
-                    laundry.nama + ' - Estimasi ' + layanan.estimasi,
+                    '''${laundry.nama} - Estimasi ${layanan.estimasi}''',
                   ),
                   trailing: Text(layanan.harga),
                   onTap: () => _bukaDetail(laundry),
