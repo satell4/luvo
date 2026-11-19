@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/dummy_pesanan.dart';
 import '../models/pesanan.dart';
+import '../models/laundry.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_rupiah.dart';
 import '../utils/format_tanggal.dart';
@@ -9,13 +10,31 @@ import '../widgets/kartu_bagian.dart';
 import '../widgets/pilihan_layanan.dart';
 
 class BuatPesananPage extends StatefulWidget {
-  const BuatPesananPage({super.key});
+  final Laundry? laundry;
+
+  const BuatPesananPage({super.key, this.laundry});
 
   @override
   State<BuatPesananPage> createState() => _BuatPesananPageState();
 }
 
 class _BuatPesananPageState extends State<BuatPesananPage> {
+  late final _layanan =
+      widget.laundry?.layanan
+          .map((layanan) {
+            final harga = layanan.hargaPerKg;
+            if (harga == null) return null;
+            return LayananPesanan(
+              nama: layanan.nama,
+              deskripsi: layanan.estimasi,
+              hargaPerKg: harga,
+              estimasi: layanan.estimasi,
+              ikon: Icons.local_laundry_service_rounded,
+            );
+          })
+          .whereType<LayananPesanan>()
+          .toList() ??
+      daftarLayanan;
   LayananPesanan? layananDipilih;
   final beratController = TextEditingController();
   final catatanController = TextEditingController();
@@ -225,7 +244,7 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
             judul: 'Pilih Layanan',
             ikon: Icons.local_laundry_service,
             isi: Column(
-              children: daftarLayanan.map((layanan) {
+              children: _layanan.map((layanan) {
                 return PilihanLayanan(
                   layanan: layanan,
                   dipilih: layananDipilih == layanan,
