@@ -1,26 +1,78 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_fonts.dart';
 
-class PreviewPage extends StatelessWidget {
+class PreviewPage extends StatefulWidget {
   final String imagePath;
 
   const PreviewPage({super.key, required this.imagePath});
 
   @override
+  State<PreviewPage> createState() => _PreviewPageState();
+}
+
+class _PreviewPageState extends State<PreviewPage> {
+  bool _isSaving = false;
+
+  Future<void> _simpanDanGunakanFoto() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+
+    try {
+      final sourceFile = File(widget.imagePath);
+      if (!await sourceFile.exists()) {
+        throw Exception('File foto sementara tidak ditemukan.');
+      }
+
+      final directory = await getApplicationDocumentsDirectory();
+      final folderDokumentasi = Directory(
+        '${directory.path}/dokumentasi_cucian',
+      );
+
+      if (!await folderDokumentasi.exists()) {
+        await folderDokumentasi.create(recursive: true);
+      }
+
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final targetPath = '${folderDokumentasi.path}/cucian_$timestamp.jpg';
+      final savedFile = await sourceFile.copy(targetPath);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Foto berhasil disimpan ke penyimpanan lokal!'),
+          backgroundColor: AppColors.secondary,
+          duration: Duration(seconds: 2),
+        ),
+      );
+
+      Navigator.pop(context, savedFile.path);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal menyimpan foto: $e'),
+          backgroundColor: AppColors.merah,
+        ),
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F7FB), // Primary
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Preview Foto Cucian',
-          style: TextStyle(
-            fontFamily: 'Plus Jakarta Sans', // Plus Jakarta Sans untuk Heading
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
+          style: AppFonts.heading(size: 18, color: AppColors.putih),
         ),
-        backgroundColor: const Color(0xFF6366F1), // Secondary
-        iconTheme: const IconThemeData(color: Colors.white),
+        backgroundColor: AppColors.primary,
+        iconTheme: const IconThemeData(color: AppColors.putih),
         elevation: 0,
       ),
       body: Column(
@@ -31,46 +83,54 @@ class PreviewPage extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: Image.file(
-                  File(imagePath),
+                  File(widget.imagePath),
                   fit: BoxFit.cover,
                   width: double.infinity,
+                  errorBuilder: (context, error, stackTrace) {
+                    return Center(
+                      child: Text(
+                        'Gagal memuat preview gambar.',
+                        style: AppFonts.body(color: AppColors.merah),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-            color: const Color(0xFFE5E7EB), // Primary
+            color: AppColors.border,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFF6366F1),
+                    backgroundColor: AppColors.putih,
+                    foregroundColor: AppColors.primary,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
                       vertical: 12,
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
-                      side: const BorderSide(color: Color(0xFF6366F1)),
+                      side: const BorderSide(color: AppColors.primary),
                     ),
                   ),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: _isSaving ? null : () => Navigator.pop(context),
                   icon: const Icon(Icons.refresh),
-                  label: const Text(
+                  label: Text(
                     'Foto Ulang',
-                    style: TextStyle(
-                      fontFamily: 'Poppins', // Poppins untuk Teks Tombol
-                      fontWeight: FontWeight.w600,
+                    style: AppFonts.body(
+                      weight: FontWeight.w600,
+                      color: AppColors.primary,
                     ),
                   ),
                 ),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF6366F1), // Secondary
-                    foregroundColor: Colors.white,
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.putih,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
                       vertical: 12,
@@ -79,16 +139,22 @@ class PreviewPage extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  onPressed: () {
-                    Navigator.pop(context);
-                    Navigator.pop(context, imagePath);
-                  },
-                  icon: const Icon(Icons.check),
-                  label: const Text(
-                    'Gunakan Foto',
-                    style: TextStyle(
-                      fontFamily: 'Poppins', // Poppins untuk Teks Tombol
-                      fontWeight: FontWeight.w600,
+                  onPressed: _isSaving ? null : _simpanDanGunakanFoto,
+                  icon: _isSaving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.putih,
+                          ),
+                        )
+                      : const Icon(Icons.check),
+                  label: Text(
+                    _isSaving ? 'Menyimpan...' : 'Gunakan Foto',
+                    style: AppFonts.body(
+                      weight: FontWeight.w600,
+                      color: AppColors.putih,
                     ),
                   ),
                 ),

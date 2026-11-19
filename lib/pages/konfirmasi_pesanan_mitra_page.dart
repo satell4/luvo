@@ -1,4 +1,11 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 import '../data/dummy_pesanan.dart';
 import '../models/pesanan.dart';
@@ -6,6 +13,7 @@ import '../theme/app_colors.dart';
 import '../utils/format_rupiah.dart';
 import '../utils/format_tanggal.dart';
 import '../widgets/kartu_bagian.dart';
+import 'camera_page.dart';
 
 class KonfirmasiPesananMitraPage extends StatefulWidget {
   final Pesanan? pesanan;
@@ -20,13 +28,17 @@ class KonfirmasiPesananMitraPage extends StatefulWidget {
 class _KonfirmasiPesananMitraPageState
     extends State<KonfirmasiPesananMitraPage> {
   late final Pesanan pesanan;
-
   final alasanController = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
+
+  String? _pathFotoDokumentasi;
+  bool _isPrinting = false;
 
   @override
   void initState() {
     super.initState();
-    pesanan = widget.pesanan ??
+    pesanan =
+        widget.pesanan ??
         Pesanan(
           namaPelanggan: namaPelangganDummy,
           alamat: alamatDummy,
@@ -46,12 +58,16 @@ class _KonfirmasiPesananMitraPageState
     super.dispose();
   }
 
+  int hitungBiayaLayanan() {
+    return (pesanan.layanan.hargaPerKg * pesanan.beratKg).round();
+  }
+
+  int hitungBiayaAntarJemput() {
+    return (tarifAntarJemputPerKm * pesanan.jarakKm).round();
+  }
+
   int hitungTotal() {
-    final int biayaLayanan = (pesanan.layanan.hargaPerKg * pesanan.beratKg)
-        .round();
-    final int biayaAntarJemput = (tarifAntarJemputPerKm * pesanan.jarakKm)
-        .round();
-    return biayaLayanan + biayaAntarJemput;
+    return hitungBiayaLayanan() + hitungBiayaAntarJemput();
   }
 
   Color warnaStatus() {
@@ -64,8 +80,208 @@ class _KonfirmasiPesananMitraPageState
     return AppColors.teksAbu;
   }
 
-  void tampilkanPesan(String teks) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(teks)));
+  void tampilkanPesan(String teks, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(teks),
+        backgroundColor: isError ? AppColors.merah : null,
+      ),
+    );
+  }
+
+  Future<void> _bukaKameraDokumentasi() async {
+    try {
+      final hasilPath = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(builder: (context) => const CameraPage()),
+      );
+
+      if (hasilPath != null && mounted) {
+        setState(() {
+          _pathFotoDokumentasi = hasilPath;
+        });
+      }
+    } catch (e) {
+      tampilkanPesan('Gagal membuka kamera: $e', isError: true);
+    }
+  }
+
+  Future<void> _pilihDariGaleri() async {
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+      );
+
+      if (picked == null) return;
+
+      final directory = await getApplicationDocumentsDirectory();
+      final folderDokumentasi = Directory(
+        '${directory.path}/dokumentasi_cucian',
+      );
+      if (!await folderDokumentasi.exists()) {
+        await folderDokumentasi.create(recursive: true);
+      }
+
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final targetPath = '${folderDokumentasi.path}/galeri_$timestamp.jpg';
+      final savedFile = await File(picked.path).copy(targetPath);
+
+      if (!mounted) return;
+      setState(() {
+        _pathFotoDokumentasi = savedFile.path;
+      });
+      tampilkanPesan('Foto dari galeri berhasil disimpan!');
+    } on PlatformException catch (e) {
+      tampilkanPesan('Izin akses galeri ditolak (${e.code}).', isError: true);
+    } catch (e) {
+      tampilkanPesan('Gagal menyimpan foto dari galeri: $e', isError: true);
+    }
+  }
+
+  Future<void> _cetakStrukPdf() async {
+    if (_isPrinting) return;
+    setState(() => _isPrinting = true);
+
+    try {
+      final pdf = pw.Document();
+
+      pdf.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.roll80,
+          build: (pw.Context context) {
+            return pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Center(
+                  child: pw.Text(
+                    'LUVO LAUNDRY',
+                    style: pw.TextStyle(
+                      fontSize: 15,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                ),
+                pw.Center(
+                  child: pw.Text(
+                    'Struk Bukti Transaksi Pesanan',
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                ),
+                pw.Divider(),
+                pw.Text(
+                  'Status    : ${teksStatus(pesanan.status)}',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+                pw.Text(
+                  'Pelanggan : ${pesanan.namaPelanggan}',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+                pw.Text(
+                  'Alamat    : ${pesanan.alamat}',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+                pw.Text(
+                  'Jarak     : ${pesanan.jarakKm} km',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+                pw.SizedBox(height: 4),
+                pw.Text(
+                  'Layanan   : ${pesanan.layanan.nama}',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+                pw.Text(
+                  'Berat     : ${pesanan.beratKg} kg',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+                pw.Text(
+                  'Jemput    : ${formatTanggal(pesanan.tanggalJemput)}, ${pesanan.jamJemput}',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+                pw.Text(
+                  'Antar     : Pukul ${formatJam(pesanan.jamAntar)}',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+                if (pesanan.catatan.isNotEmpty)
+                  pw.Text(
+                    'Catatan   : ${pesanan.catatan}',
+                    style: const pw.TextStyle(fontSize: 9),
+                  ),
+                pw.Divider(),
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      'Biaya Layanan',
+                      style: const pw.TextStyle(fontSize: 9),
+                    ),
+                    pw.Text(
+                      formatRupiah(hitungBiayaLayanan()),
+                      style: const pw.TextStyle(fontSize: 9),
+                    ),
+                  ],
+                ),
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      'Antar-Jemput',
+                      style: const pw.TextStyle(fontSize: 9),
+                    ),
+                    pw.Text(
+                      formatRupiah(hitungBiayaAntarJemput()),
+                      style: const pw.TextStyle(fontSize: 9),
+                    ),
+                  ],
+                ),
+                pw.Divider(),
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      'TOTAL ESTIMASI',
+                      style: pw.TextStyle(
+                        fontSize: 10,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    pw.Text(
+                      formatRupiah(hitungTotal()),
+                      style: pw.TextStyle(
+                        fontSize: 10,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                pw.SizedBox(height: 10),
+                pw.Center(
+                  child: pw.Text(
+                    'Terima kasih telah menggunakan Luvo!',
+                    style: const pw.TextStyle(fontSize: 8),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+
+      await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => pdf.save(),
+        name: 'Struk_Luvo_${pesanan.namaPelanggan.replaceAll(' ', '_')}.pdf',
+      );
+    } catch (e) {
+      tampilkanPesan(
+        'Gagal mencetak atau mengekspor struk PDF: $e',
+        isError: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isPrinting = false);
+      }
+    }
   }
 
   void terimaPesanan() {
@@ -79,9 +295,7 @@ class _KonfirmasiPesananMitraPageState
           ),
           actions: [
             TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
+              onPressed: () => Navigator.pop(context),
               child: const Text('Batal'),
             ),
             TextButton(
@@ -116,9 +330,7 @@ class _KonfirmasiPesananMitraPageState
           ),
           actions: [
             TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
+              onPressed: () => Navigator.pop(context),
               child: const Text('Batal'),
             ),
             TextButton(
@@ -164,6 +376,7 @@ class _KonfirmasiPesananMitraPageState
   Widget build(BuildContext context) {
     final bool sudahDiproses =
         pesanan.status != StatusPesanan.menungguKonfirmasi;
+    final bool sudahDiterima = pesanan.status == StatusPesanan.diterima;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pesanan Masuk')),
@@ -278,6 +491,120 @@ class _KonfirmasiPesananMitraPageState
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
           ),
+          const SizedBox(height: 16),
+
+          KartuBagian(
+            judul: 'Dokumentasi Cucian',
+            ikon: Icons.camera_alt,
+            isi: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_pathFotoDokumentasi != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.file(
+                      File(_pathFotoDokumentasi!),
+                      height: 180,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Tersimpan di: $_pathFotoDokumentasi',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.teksAbu,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ] else ...[
+                  Text(
+                    sudahDiterima
+                        ? 'Ambil foto kondisi cucian untuk bukti dokumentasi penyimpanan lokal.'
+                        : 'Terima pesanan terlebih dahulu untuk mengunggah dokumentasi cucian.',
+                    style: const TextStyle(
+                      color: AppColors.teksAbu,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: sudahDiterima
+                            ? _bukaKameraDokumentasi
+                            : null,
+                        icon: const Icon(Icons.camera_alt),
+                        label: Text(
+                          _pathFotoDokumentasi == null
+                              ? 'Buka Kamera'
+                              : 'Foto Ulang',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: sudahDiterima ? _pilihDariGaleri : null,
+                        icon: const Icon(Icons.photo_library),
+                        label: const Text('Pilih Galeri'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          KartuBagian(
+            judul: 'Struk Transaksi',
+            ikon: Icons.print,
+            isi: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  sudahDiterima
+                      ? 'Cetak struk bukti pesanan via printer Bluetooth/sistem atau simpan sebagai PDF.'
+                      : 'Terima pesanan terlebih dahulu untuk mencetak struk transaksi.',
+                  style: const TextStyle(
+                    color: AppColors.teksAbu,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  onPressed: (_isPrinting || !sudahDiterima)
+                      ? null
+                      : _cetakStrukPdf,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.secondary,
+                    foregroundColor: AppColors.putih,
+                    minimumSize: const Size(0, 48),
+                  ),
+                  icon: _isPrinting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.putih,
+                          ),
+                        )
+                      : const Icon(Icons.picture_as_pdf),
+                  label: Text(
+                    _isPrinting
+                        ? 'Menyiapkan Struk...'
+                        : 'Cetak / Ekspor Struk PDF',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
         ],
       ),
     );
