@@ -1,7 +1,8 @@
+
 import 'package:flutter/material.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../controllers/auth_controller.dart';
-import '../models/notifikasi.dart';
-import '../services/notifikasi_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_fonts.dart';
 
@@ -14,6 +15,14 @@ class StatusPesananPage extends StatefulWidget {
 
 class _StatusPesananPageState extends State<StatusPesananPage> {
   int currentStep = 3;
+
+  static const String namaLaundry = 'Moment Laundry';
+  static const String alamatLaundry =
+      'Dayeuhkolot, Kabupaten Bandung, Jawa Barat';
+
+  static const LatLng lokasiLaundry = LatLng(-6.9758, 107.6278);
+
+  GoogleMapController? mapController;
 
   final status = [
     'Menunggu Konfirmasi',
@@ -43,15 +52,38 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
   void _maju() {
     if (currentStep < status.length - 1) {
       setState(() => currentStep++);
-      final statusBaru = status[currentStep];
-      NotifikasiService.instance.tambahNotifikasi(
-        judul: 'Status Pesanan: $statusBaru',
-        pesan: 'Pesanan laundry Anda kini berada pada tahap "$statusBaru".',
-        tipe: statusBaru == 'Selesai'
-            ? TipeNotifikasi.konfirmasi
-            : TipeNotifikasi.perubahanStatus,
-        pesananId: 101,
-        context: context,
+    }
+  }
+
+  Future<void> _bukaGoogleMaps() async {
+    final uri = Uri.https(
+      'www.google.com',
+      '/maps/search/',
+      {
+        'api': '1',
+        'query': '$namaLaundry, $alamatLaundry',
+      },
+    );
+
+    try {
+      final berhasil = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+
+      if (!berhasil && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Google Maps tidak dapat dibuka.'),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Terjadi kesalahan saat membuka Google Maps.'),
+        ),
       );
     }
   }
@@ -70,8 +102,10 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
             ),
           );
         }
+
         final tahap = tahapRingkas[i ~/ 2];
         final aktif = currentStep >= (tahap['step'] as int);
+
         return Column(
           children: [
             Container(
@@ -106,12 +140,101 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
     );
   }
 
+  Widget _petaPesanan() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.putih,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Lokasi Mitra Laundry',
+            style: AppFonts.heading(size: 17),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Lokasi laundry pada peta Google Maps.',
+            style: AppFonts.body(
+              size: 12,
+              color: AppColors.teksAbu,
+            ),
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              height: 240,
+              child: GoogleMap(
+                initialCameraPosition: const CameraPosition(
+                  target: lokasiLaundry,
+                  zoom: 16,
+                ),
+                markers: {
+                  const Marker(
+                    markerId: MarkerId('moment_laundry'),
+                    position: lokasiLaundry,
+                    infoWindow: InfoWindow(
+                      title: namaLaundry,
+                      snippet: alamatLaundry,
+                    ),
+                  ),
+                },
+                mapType: MapType.normal,
+                zoomControlsEnabled: true,
+                mapToolbarEnabled: true,
+                myLocationButtonEnabled: false,
+                onMapCreated: (controller) {
+                  mapController = controller;
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            namaLaundry,
+            style: AppFonts.body(weight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            alamatLaundry,
+            style: AppFonts.body(
+              size: 12,
+              color: AppColors.teksAbu,
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _bukaGoogleMaps,
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('Buka Google Maps'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    mapController?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isMerchant = AuthController.instance.currentUser?.role == 'merchant';
+    final isMerchant =
+        AuthController.instance.currentUser?.role == 'merchant';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Status Pesanan')),
+      appBar: AppBar(
+        title: const Text('Status Pesanan'),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
         children: [
@@ -137,7 +260,7 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Ilham Laundry · ${waktu[currentStep]}',
+                            '$namaLaundry · ${waktu[currentStep]}',
                             style: AppFonts.body(
                               size: 12,
                               color: AppColors.teksAbu,
@@ -166,13 +289,21 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
                 const SizedBox(height: 16),
                 Text(
                   'Cucianmu sedang diproses oleh mitra laundry.',
-                  style: AppFonts.body(size: 12, color: AppColors.teksAbu),
+                  style: AppFonts.body(
+                    size: 12,
+                    color: AppColors.teksAbu,
+                  ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 24),
-          Text('Riwayat Status', style: AppFonts.heading(size: 17)),
+          _petaPesanan(),
+          const SizedBox(height: 24),
+          Text(
+            'Riwayat Status',
+            style: AppFonts.heading(size: 17),
+          ),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(18),

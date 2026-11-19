@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-
+import '../controllers/pesanan_controller.dart';
 import '../data/dummy_pesanan.dart';
 import '../models/pesanan.dart';
 import '../models/notifikasi.dart';
 import '../services/notifikasi_service.dart';
-import '../services/pesanan_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_rupiah.dart';
 import '../utils/format_tanggal.dart';
@@ -23,7 +22,9 @@ class _RingkasanPesananPageState extends State<RingkasanPesananPage> {
   bool sedangMengirim = false;
 
   int hitungBiayaLayanan() {
-    return (widget.pesanan.layanan.hargaPerKg * widget.pesanan.beratKg).round();
+    return (widget.pesanan.layanan.hargaPerKg *
+            widget.pesanan.beratKg)
+        .round();
   }
 
   int hitungBiayaAntarJemput() {
@@ -45,9 +46,7 @@ class _RingkasanPesananPageState extends State<RingkasanPesananPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
+              onPressed: () => Navigator.pop(context),
               child: const Text('Batal'),
             ),
             TextButton(
@@ -64,35 +63,45 @@ class _RingkasanPesananPageState extends State<RingkasanPesananPage> {
   }
 
   Future<void> kirimPesanan() async {
-    setState(() {
-      sedangMengirim = true;
-    });
+    setState(() => sedangMengirim = true);
 
     try {
-      final Pesanan hasil = await PesananService.kirimPesanan(widget.pesanan);
+      final hasil = await PesananController.instance.buatPesanan(
+        widget.pesanan,
+      );
+
       if (!mounted) return;
+
+      if (hasil == null) {
+        final pesan = PesananController.instance.pesanError ??
+            'Pesanan gagal dikirim';
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(pesan)),
+        );
+        return;
+      }
+
       NotifikasiService.instance.tambahNotifikasi(
-        judul: 'Pesanan #${hasil.id ?? ""} Terkirim',
+        judul: 'Pesanan #${hasil.id} Terkirim',
         pesan:
             'Pesanan ${widget.pesanan.layanan.nama} berhasil dikirim dan sedang menunggu konfirmasi mitra.',
         tipe: TipeNotifikasi.konfirmasi,
         pesananId: hasil.id,
       );
+
       tampilkanDialogSukses(hasil);
     } catch (galat) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Gagal mengirim pesanan: ${PesananService.pesanGagal(galat)}',
-          ),
+          content: Text('Gagal mengirim pesanan: $galat'),
         ),
       );
     } finally {
       if (mounted) {
-        setState(() {
-          sedangMengirim = false;
-        });
+        setState(() => sedangMengirim = false);
       }
     }
   }
@@ -116,7 +125,9 @@ class _RingkasanPesananPageState extends State<RingkasanPesananPage> {
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.of(context).popUntil((route) => route.isFirst);
+                Navigator.of(context).popUntil(
+                  (route) => route.isFirst,
+                );
               },
               child: const Text('OK'),
             ),
@@ -134,7 +145,10 @@ class _RingkasanPesananPageState extends State<RingkasanPesananPage> {
         children: [
           SizedBox(
             width: 100,
-            child: Text(label, style: const TextStyle(color: AppColors.teksAbu)),
+            child: Text(
+              label,
+              style: const TextStyle(color: AppColors.teksAbu),
+            ),
           ),
           Expanded(child: Text(isi)),
         ],
@@ -143,9 +157,10 @@ class _RingkasanPesananPageState extends State<RingkasanPesananPage> {
   }
 
   Widget barisHarga(String label, int harga, bool tebal) {
-    final TextStyle gaya = TextStyle(
+    final gaya = TextStyle(
       fontWeight: tebal ? FontWeight.bold : FontWeight.normal,
     );
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -160,10 +175,12 @@ class _RingkasanPesananPageState extends State<RingkasanPesananPage> {
 
   @override
   Widget build(BuildContext context) {
-    final Pesanan pesanan = widget.pesanan;
+    final pesanan = widget.pesanan;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Ringkasan Pesanan')),
+      appBar: AppBar(
+        title: const Text('Ringkasan Pesanan'),
+      ),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -211,7 +228,10 @@ class _RingkasanPesananPageState extends State<RingkasanPesananPage> {
                   'Jemput',
                   '${formatTanggal(pesanan.tanggalJemput)}, ${pesanan.jamJemput}',
                 ),
-                barisInfo('Antar', 'Pukul ${formatJam(pesanan.jamAntar)}'),
+                barisInfo(
+                  'Antar',
+                  'Pukul ${formatJam(pesanan.jamAntar)}',
+                ),
               ],
             ),
           ),
@@ -232,11 +252,18 @@ class _RingkasanPesananPageState extends State<RingkasanPesananPage> {
                   false,
                 ),
                 const Divider(),
-                barisHarga('Total Estimasi', hitungTotal(), true),
+                barisHarga(
+                  'Total Estimasi',
+                  hitungTotal(),
+                  true,
+                ),
                 const SizedBox(height: 4),
                 const Text(
                   'Harga akhir dikonfirmasi setelah cucian ditimbang mitra.',
-                  style: TextStyle(color: AppColors.teksAbu, fontSize: 12),
+                  style: TextStyle(
+                    color: AppColors.teksAbu,
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),
