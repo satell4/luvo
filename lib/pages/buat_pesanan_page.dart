@@ -10,31 +10,29 @@ import '../widgets/kartu_bagian.dart';
 import '../widgets/pilihan_layanan.dart';
 
 class BuatPesananPage extends StatefulWidget {
-  final Laundry? laundry;
+  final Laundry laundry;
 
-  const BuatPesananPage({super.key, this.laundry});
+  const BuatPesananPage({super.key, required this.laundry});
 
   @override
   State<BuatPesananPage> createState() => _BuatPesananPageState();
 }
 
 class _BuatPesananPageState extends State<BuatPesananPage> {
-  late final _layanan =
-      widget.laundry?.layanan
-          .map((layanan) {
-            final harga = layanan.hargaPerKg;
-            if (harga == null) return null;
-            return LayananPesanan(
-              nama: layanan.nama,
-              deskripsi: layanan.estimasi,
-              hargaPerKg: harga,
-              estimasi: layanan.estimasi,
-              ikon: Icons.local_laundry_service_rounded,
-            );
-          })
-          .whereType<LayananPesanan>()
-          .toList() ??
-      daftarLayanan;
+  late final _layanan = widget.laundry.layanan
+      .map((layanan) {
+        final harga = layanan.hargaPerKg;
+        if (harga == null) return null;
+        return LayananPesanan(
+          nama: layanan.nama,
+          deskripsi: widget.laundry.nama,
+          hargaPerKg: harga,
+          estimasi: layanan.estimasi,
+          ikon: Icons.local_laundry_service_rounded,
+        );
+      })
+      .whereType<LayananPesanan>()
+      .toList();
   LayananPesanan? layananDipilih;
   final beratController = TextEditingController();
   final catatanController = TextEditingController();
