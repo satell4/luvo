@@ -12,6 +12,7 @@ class UserModel {
   final String? kota;
   final String? kecamatan;
   final String? desa;
+  final String jamAntarDefault;
 
   UserModel({
     this.id,
@@ -27,6 +28,7 @@ class UserModel {
     this.kota,
     this.kecamatan,
     this.desa,
+    this.jamAntarDefault = '16:00',
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json, {String password = ''}) {
@@ -47,6 +49,43 @@ class UserModel {
       kota: json['kota']?.toString(),
       kecamatan: json['kecamatan']?.toString(),
       desa: json['desa']?.toString(),
+      jamAntarDefault: json['jamAntarDefault']?.toString() ??
+          json['jam_antar_default']?.toString() ??
+          '16:00',
+    );
+  }
+
+  UserModel copyWith({
+    int? id,
+    String? name,
+    String? email,
+    String? password,
+    String? role,
+    String? noHp,
+    String? alamat,
+    String? lokasi,
+    String? pinLokasiMaps,
+    String? provinsi,
+    String? kota,
+    String? kecamatan,
+    String? desa,
+    String? jamAntarDefault,
+  }) {
+    return UserModel(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      email: email ?? this.email,
+      password: password ?? this.password,
+      role: role ?? this.role,
+      noHp: noHp ?? this.noHp,
+      alamat: alamat ?? this.alamat,
+      lokasi: lokasi ?? this.lokasi,
+      pinLokasiMaps: pinLokasiMaps ?? this.pinLokasiMaps,
+      provinsi: provinsi ?? this.provinsi,
+      kota: kota ?? this.kota,
+      kecamatan: kecamatan ?? this.kecamatan,
+      desa: desa ?? this.desa,
+      jamAntarDefault: jamAntarDefault ?? this.jamAntarDefault,
     );
   }
 
@@ -65,6 +104,7 @@ class UserModel {
       'kota': kota ?? '',
       'kecamatan': kecamatan ?? '',
       'desa': desa ?? '',
+      'jamAntarDefault': jamAntarDefault,
     };
   }
 }

@@ -182,6 +182,45 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  // 3. Simpan / Perbarui Jam Pengantaran Default
+  Future<String?> updateJamAntarDefault(String jam) async {
+    if (currentUser == null) return 'Pengguna belum login';
+    final user = currentUser!;
+    final updatedUser = user.copyWith(jamAntarDefault: jam);
+    currentUser = updatedUser;
+    notifyListeners();
+
+    try {
+      final url = Uri.parse('${PesananService.baseUrl}/api/auth/jam-antar');
+      final response = await http
+          .patch(
+            url,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'id': user.id,
+              'email': user.email,
+              'jamAntarDefault': jam,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['user'] != null) {
+          currentUser = UserModel.fromJson(
+            data['user'] as Map<String, dynamic>,
+            password: user.password,
+          );
+          notifyListeners();
+        }
+        return null;
+      }
+    } catch (_) {
+      // Perubahan lokal tetap tersimpan di session state saat offline
+    }
+    return null;
+  }
+
   void logout() {
     currentUser = null;
     notifyListeners();
