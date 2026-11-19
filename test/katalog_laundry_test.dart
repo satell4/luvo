@@ -27,11 +27,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hasil pencarian tidak ditemukan.'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'setrika');
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Setrika'));
     await tester.pumpAndSettle();
     expect(find.text('Cuci Kiloan'), findsNothing);
     expect(find.text('Cuci Setrika'), findsOneWidget);
-    await tester.tap(find.text('Cuci Setrika'));
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Semua'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cuci Kiloan'), findsOneWidget);
+
+    await tester.tap(find.text('Cuci Kiloan'));
     await tester.pumpAndSettle();
 
     expect(find.text('Detail Laundry'), findsOneWidget);
