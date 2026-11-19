@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controllers/auth_controller.dart';
 import '../data/dummy_pesanan.dart';
 import '../models/pesanan.dart';
 import '../theme/app_colors.dart';
@@ -7,6 +8,7 @@ import '../utils/format_rupiah.dart';
 import '../utils/format_tanggal.dart';
 import '../widgets/kartu_bagian.dart';
 import '../widgets/pilihan_layanan.dart';
+import 'ringkasan_pesanan_page.dart';
 
 class BuatPesananPage extends StatefulWidget {
   const BuatPesananPage({super.key});
@@ -93,64 +95,31 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
     return hitungBiayaLayanan() + hitungBiayaAntarJemput();
   }
 
-  void kirimPesanan() {
-    FocusManager.instance.primaryFocus?.unfocus();
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Kirim Pesanan?'),
-          content: Text(
-            'Total estimasi ${formatRupiah(hitungTotal())}. Pesanan akan dikirim ke mitra laundry.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
-              child: const Text('Batal'),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                tampilkanDialogSukses();
-              },
-              child: const Text('Kirim'),
-            ),
-          ],
-        );
-      },
-    );
+  String get namaPelanggan {
+    final String nama = AuthController.instance.currentUser?.name ?? '';
+    return nama.isEmpty ? namaPelangganDummy : nama;
   }
 
-  void tampilkanDialogSukses() {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return AlertDialog(
-          icon: const Icon(
-            Icons.check_circle,
-            color: AppColors.primary,
-            size: 64,
-          ),
-          title: const Text('Pesanan Terkirim'),
-          content: Text(
-            'Status: ${teksStatus(StatusPesanan.menungguKonfirmasi)}\nMitra laundry akan segera mengonfirmasi pesananmu.',
-            textAlign: TextAlign.center,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                Navigator.pop(context);
-              },
-              child: const Text('OK'),
-            ),
-          ],
-        );
-      },
+  void lihatRingkasan() {
+    FocusManager.instance.primaryFocus?.unfocus();
+
+    final Pesanan pesanan = Pesanan(
+      namaPelanggan: namaPelanggan,
+      alamat: alamatDummy,
+      jarakKm: jarakDummy,
+      layanan: layananDipilih!,
+      beratKg: ambilBerat(),
+      catatan: catatanController.text.trim(),
+      tanggalJemput: tanggalJemput!,
+      jamJemput: jamJemput!,
+      jamAntar: jamAntar,
+    );
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => RingkasanPesananPage(pesanan: pesanan),
+      ),
     );
   }
 
@@ -191,8 +160,8 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
                   ),
                 ),
               ElevatedButton(
-                onPressed: pesan == null ? kirimPesanan : null,
-                child: const Text('Kirim Pesanan'),
+                onPressed: pesan == null ? lihatRingkasan : null,
+                child: const Text('Lihat Ringkasan'),
               ),
             ],
           ),
@@ -208,7 +177,7 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  namaPelangganDummy,
+                  namaPelanggan,
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 Text(

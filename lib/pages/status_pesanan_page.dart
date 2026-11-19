@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../controllers/auth_controller.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_fonts.dart';
 
@@ -36,6 +37,12 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
     {'label': 'Diantar', 'ikon': Icons.local_shipping_rounded, 'step': 4},
     {'label': 'Selesai', 'ikon': Icons.check_rounded, 'step': 5},
   ];
+
+  void _maju() {
+    if (currentStep < status.length - 1) {
+      setState(() => currentStep++);
+    }
+  }
 
   Widget _progresRingkas() {
     return Row(
@@ -89,6 +96,8 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isMerchant = AuthController.instance.currentUser?.role == 'merchant';
+
     return Scaffold(
       appBar: AppBar(title: const Text('Status Pesanan')),
       body: ListView(
@@ -239,6 +248,23 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
               }),
             ),
           ),
+          if (isMerchant) ...[
+            const SizedBox(height: 20),
+            currentStep == status.length - 1
+                ? Center(
+                    child: Text(
+                      'Pesanan selesai',
+                      style: AppFonts.body(
+                        weight: FontWeight.w700,
+                        color: AppColors.accent,
+                      ),
+                    ),
+                  )
+                : ElevatedButton(
+                    onPressed: _maju,
+                    child: const Text('Perbarui Status'),
+                  ),
+          ],
         ],
       ),
     );
