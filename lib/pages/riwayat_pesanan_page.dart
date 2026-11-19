@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_fonts.dart';
+import '../utils/cetak_struk_pdf.dart';
 
 class RiwayatPesananPage extends StatefulWidget {
   const RiwayatPesananPage({super.key});
@@ -11,8 +12,9 @@ class RiwayatPesananPage extends StatefulWidget {
 
 class _RiwayatPesananPageState extends State<RiwayatPesananPage> {
   String filter = 'Semua';
+  int? _printingIndex;
 
-  final daftarPesanan = <Map<String, String>>[
+  final daftarPesanan = [
     {
       'laundry': 'Ilham Laundry',
       'layanan': 'Cuci Setrika · 4 kg',
@@ -29,12 +31,37 @@ class _RiwayatPesananPageState extends State<RiwayatPesananPage> {
     },
   ];
 
+  Future<void> _cetakStruk(Map<String, String> pesanan, int index) async {
+    if (_printingIndex != null) return;
+    setState(() => _printingIndex = index);
+
+    try {
+      await cetakStrukRiwayatPdf(pesanan);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mencetak struk PDF: $e'),
+          backgroundColor: AppColors.merah,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _printingIndex = null);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final data = daftarPesanan.where((p) =>
-        filter == 'Semua' ||
-        (filter == 'Diproses' && p['status'] != 'Selesai') ||
-        (filter == 'Selesai' && p['status'] == 'Selesai')).toList();
+    final data = daftarPesanan
+        .where(
+          (p) =>
+              filter == 'Semua' ||
+              (filter == 'Diproses' && p['status'] != 'Selesai') ||
+              (filter == 'Selesai' && p['status'] == 'Selesai'),
+        )
+        .toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Riwayat Pesanan')),
@@ -74,8 +101,10 @@ class _RiwayatPesananPageState extends State<RiwayatPesananPage> {
                       itemBuilder: (context, index) {
                         final p = data[index];
                         final selesai = p['status'] == 'Selesai';
-                        final warna =
-                            selesai ? AppColors.accent : AppColors.primary;
+                        final warna = selesai
+                            ? AppColors.accent
+                            : AppColors.primary;
+                        final sedangMencetak = _printingIndex == index;
 
                         return Container(
                           margin: const EdgeInsets.only(bottom: 12),
@@ -168,6 +197,46 @@ class _RiwayatPesananPageState extends State<RiwayatPesananPage> {
                                     ),
                                   ),
                                 ],
+                              ),
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: sedangMencetak
+                                      ? null
+                                      : () => _cetakStruk(p, index),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.primary,
+                                    side: const BorderSide(
+                                      color: AppColors.primary,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  icon: sedangMencetak
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.picture_as_pdf_rounded,
+                                          size: 18,
+                                        ),
+                                  label: Text(
+                                    sedangMencetak
+                                        ? 'Menyiapkan Struk...'
+                                        : 'Cetak Struk PDF',
+                                    style: AppFonts.body(
+                                      size: 13,
+                                      weight: FontWeight.w600,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ],
                           ),
