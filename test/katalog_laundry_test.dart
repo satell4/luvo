@@ -8,9 +8,7 @@ import 'package:luvo/pages/detail_laundry_page.dart';
 void main() {
   const maps = MethodChannel('luvo/maps');
 
-  testWidgets('Dashboard filters services and opens the selected laundry', (
-    tester,
-  ) async {
+  testWidgets('Beranda membuka formulir dan detail mitra', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData(platform: TargetPlatform.android),
@@ -19,30 +17,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Katalog Layanan'), findsOneWidget);
-    expect(find.text('Cuci Kiloan'), findsOneWidget);
-    expect(find.text('Rp7.000/kg'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField), 'tidak tersedia');
-    await tester.pumpAndSettle();
-    expect(find.text('Hasil pencarian tidak ditemukan.'), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Setrika'));
-    await tester.pumpAndSettle();
+    expect(find.text('Laundry Lauza'), findsOneWidget);
     expect(find.text('Cuci Kiloan'), findsNothing);
-    expect(find.text('Cuci Setrika'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Semua'));
+    await tester.tap(find.text('Buat Pesanan'));
     await tester.pumpAndSettle();
     expect(find.text('Cuci Kiloan'), findsOneWidget);
+    expect(find.textContaining('7.000/kg'), findsOneWidget);
+    expect(find.textContaining('6.000/kg'), findsNothing);
 
-    await tester.tap(find.text('Cuci Kiloan'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lihat layanan & harga'));
     await tester.pumpAndSettle();
 
     expect(find.text('Detail Laundry'), findsOneWidget);
     expect(find.text('Laundry Lauza'), findsOneWidget);
     expect(find.text('08.00 - 20.00'), findsOneWidget);
-    expect(find.textContaining('Batununggal'), findsOneWidget);
+    expect(find.text('Rp7.000/kg'), findsOneWidget);
   });
 
   testWidgets('Detail passes server coordinates to Google Maps on Android', (
