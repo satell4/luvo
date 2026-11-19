@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_fonts.dart';
 import '../models/laundry.dart';
@@ -9,26 +10,27 @@ class DetailLaundryPage extends StatelessWidget {
 
   const DetailLaundryPage({super.key, required this.laundry});
 
-  Widget _infoChip(IconData ikon, String teks, Color warna) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.putih,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          children: [
-            Icon(ikon, color: warna, size: 20),
-            const SizedBox(height: 4),
-            Text(
-              teks,
-              style: AppFonts.body(size: 12, weight: FontWeight.w600),
-            ),
-          ],
-        ),
-      ),
+  static const _maps = MethodChannel('luvo/maps');
+
+  Future<void> _bukaPeta(BuildContext context) async {
+    final latitude = laundry.latitude;
+    final longitude = laundry.longitude;
+    final query = latitude != null && longitude != null
+        ? '$latitude,$longitude'
+        : '${laundry.nama}, ${laundry.lokasi}';
+
+    try {
+      await _maps.invokeMethod<void>('openLaundryLocation', {'query': query});
+    } on PlatformException {
+      if (context.mounted) _tampilkanGagalBukaPeta(context);
+    } on MissingPluginException {
+      if (context.mounted) _tampilkanGagalBukaPeta(context);
+    }
+  }
+
+  void _tampilkanGagalBukaPeta(BuildContext context) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Google Maps tidak dapat dibuka.')),
     );
   }
 
@@ -107,14 +109,16 @@ class DetailLaundryPage extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
           child: ElevatedButton(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const BuatPesananPage(),
-                ),
-              );
-            },
+            onPressed: laundry.layanan.isEmpty
+                ? null
+                : () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const BuatPesananPage(),
+                      ),
+                    );
+                  },
             child: const Text('Buat Pesanan'),
           ),
         ),
@@ -122,96 +126,34 @@ class DetailLaundryPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
         children: [
-          Container(
-            height: 180,
-            decoration: BoxDecoration(
-              gradient: AppColors.gradien,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Stack(
-              children: [
-                Positioned(
-                  right: -20,
-                  bottom: -20,
-                  child: Icon(
-                    Icons.local_laundry_service_rounded,
-                    size: 170,
-                    color: AppColors.putih.withValues(alpha: 0.15),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(laundry.nama, style: AppFonts.heading(size: 24)),
+                  const SizedBox(height: 8),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.schedule_rounded),
+                    title: const Text('Jam operasional'),
+                    subtitle: Text(laundry.jamOperasional),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.accent,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'Buka sekarang',
-                          style: AppFonts.body(
-                            size: 11,
-                            weight: FontWeight.w700,
-                            color: AppColors.putih,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        laundry.nama,
-                        style: AppFonts.heading(size: 24, color: AppColors.putih),
-                      ),
-                    ],
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.location_on_rounded),
+                    title: const Text('Alamat'),
+                    subtitle: Text(laundry.lokasi),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              _infoChip(Icons.star_rounded, '${laundry.rating}', AppColors.kuning),
-              const SizedBox(width: 10),
-              _infoChip(
-                Icons.near_me_rounded,
-                '${laundry.jarakKm} km',
-                AppColors.accent,
+                  if (Theme.of(context).platform == TargetPlatform.android)
+                    OutlinedButton.icon(
+                      onPressed: () => _bukaPeta(context),
+                      icon: const Icon(Icons.map_outlined),
+                      label: const Text('Buka di Google Maps'),
+                    ),
+                ],
               ),
-              const SizedBox(width: 10),
-              _infoChip(
-                Icons.schedule_rounded,
-                laundry.jamOperasional,
-                AppColors.primary,
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.putih,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.location_on_rounded, color: AppColors.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    laundry.lokasi,
-                    style: AppFonts.body(size: 13, color: AppColors.teksAbu),
-                  ),
-                ),
-              ],
             ),
           ),
           const SizedBox(height: 24),
