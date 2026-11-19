@@ -42,6 +42,14 @@ class ProfilePage extends StatelessWidget {
     final user = AuthController.instance.currentUser;
     final name = user?.name.isNotEmpty == true ? user!.name : 'Pengguna';
     final email = user?.email.isNotEmpty == true ? user!.email : '-';
+    final noHp = user?.noHp?.isNotEmpty == true ? user!.noHp! : '-';
+    final provinsi = user?.provinsi?.isNotEmpty == true ? user!.provinsi! : null;
+    final kota = user?.kota?.isNotEmpty == true ? user!.kota! : null;
+    final kecamatan = user?.kecamatan?.isNotEmpty == true ? user!.kecamatan! : null;
+    final desa = user?.desa?.isNotEmpty == true ? user!.desa! : null;
+    final lokasi = user?.lokasi?.isNotEmpty == true ? user!.lokasi! : '-';
+    final alamat = user?.alamat?.isNotEmpty == true ? user!.alamat! : '-';
+    final pinMaps = user?.pinLokasiMaps?.isNotEmpty == true ? user!.pinLokasiMaps! : '-';
     final role = user?.role ?? 'user';
     final isMerchant = role.toLowerCase() == 'merchant';
     final roleText = isMerchant ? 'Merchant' : 'User';
@@ -125,6 +133,32 @@ class ProfilePage extends StatelessWidget {
                 _barisInfo(Icons.badge_outlined, 'Nama', name),
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 _barisInfo(Icons.email_outlined, 'Email', email),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                _barisInfo(Icons.phone_outlined, 'Nomor HP', noHp),
+                if (provinsi != null) ...[
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  _barisInfo(Icons.map_outlined, 'Provinsi', provinsi),
+                ],
+                if (kota != null) ...[
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  _barisInfo(Icons.location_city_outlined, 'Kota / Kabupaten', kota),
+                ],
+                if (kecamatan != null) ...[
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  _barisInfo(Icons.holiday_village_outlined, 'Kecamatan', kecamatan),
+                ],
+                if (desa != null) ...[
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  _barisInfo(Icons.house_outlined, 'Desa / Kelurahan', desa),
+                ],
+                if (provinsi == null && kota == null) ...[
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  _barisInfo(Icons.location_city_outlined, 'Lokasi', lokasi),
+                ],
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                _barisInfo(Icons.home_outlined, 'Alamat Lengkap', alamat),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                _barisInfo(Icons.pin_drop_outlined, 'Pin Lokasi Maps', pinMaps),
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 _barisInfo(
                   isMerchant
