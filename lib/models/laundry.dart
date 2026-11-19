@@ -9,6 +9,15 @@ class Layanan {
     required this.estimasi,
   });
 
+  int? get hargaPerKg {
+    final format = RegExp(
+      r'^Rp\s*(\d{1,3}(?:\.\d{3})+|\d+)\s*/\s*kg$',
+      caseSensitive: false,
+    );
+    final angka = format.firstMatch(harga.trim())?.group(1);
+    return angka == null ? null : int.tryParse(angka.replaceAll('.', ''));
+  }
+
   factory Layanan.fromJson(Map<String, dynamic> json) {
     return Layanan(
       nama: json['nama'] as String,
