@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../controllers/auth_controller.dart';
-import 'package:flutter/services.dart';
 import '../widgets/navbar.dart';
 import '../data/katalog_laundry_repository.dart';
 import '../theme/app_colors.dart';
@@ -11,6 +10,7 @@ import '../data/dummy_pesanan.dart';
 import '../utils/format_rupiah.dart';
 import 'order_menu_page.dart';
 import 'detail_laundry_page.dart';
+import 'buat_pesanan_page.dart';
 import 'konfirmasi_pesanan_mitra_page.dart';
 import 'profile_page.dart';
 
@@ -23,8 +23,6 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   int _selectedIndex = 0;
-  final TextEditingController searchC = TextEditingController();
-  final FocusNode searchFocus = FocusNode();
 
   final user = AuthController.instance.currentUser;
 
@@ -37,22 +35,6 @@ class _DashboardPageState extends State<DashboardPage> {
     if (user?.role != 'merchant') {
       _katalog = _repository.ambilKatalog();
     }
-  }
-
-  bool _mitraCocok(Laundry laundry, String kataKunci) {
-    return laundry.nama.toLowerCase().contains(kataKunci) ||
-        laundry.lokasi.toLowerCase().contains(kataKunci);
-  }
-
-  bool _layananCocok(Layanan layanan, String kataKunci) {
-    return layanan.nama.toLowerCase().contains(kataKunci);
-  }
-
-  @override
-  void dispose() {
-    searchC.dispose();
-    searchFocus.dispose();
-    super.dispose();
   }
 
   void _bukaDetail(Laundry laundry) {
@@ -429,13 +411,23 @@ class _DashboardPageState extends State<DashboardPage> {
                 ),
                 const SizedBox(height: 12),
                 FilledButton.tonal(
-                  onPressed: () => _bukaDetail(laundry),
+                  onPressed:
+                      laundry.layanan.any(
+                        (layanan) => layanan.hargaPerKg != null,
+                      )
+                      ? () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => BuatPesananPage(laundry: laundry),
+                          ),
+                        )
+                      : null,
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.putih,
                     foregroundColor: AppColors.primaryDark,
                   ),
                   child: Text(
-                    'Lihat detail mitra',
+                    'Buat Pesanan',
                     style: AppFonts.body(size: 12, weight: FontWeight.w700),
                   ),
                 ),
@@ -462,145 +454,66 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _pintasanLayanan(String label, String kataKunci, IconData ikon) {
-    return ChoiceChip(
-      avatar: Icon(ikon, size: 16, color: AppColors.primaryDark),
-      label: Text(label, style: AppFonts.body(size: 12)),
-      selected: searchC.text.trim().toLowerCase() == kataKunci,
-      selectedColor: AppColors.primarySoft,
-      backgroundColor: AppColors.putih,
-      side: const BorderSide(color: AppColors.border),
-      showCheckmark: false,
-      onSelected: (terpilih) {
-        FocusScope.of(context).unfocus();
-        setState(() => searchC.text = terpilih ? kataKunci : '');
-      },
-    );
-  }
+  Widget _aksiMitra(Laundry laundry) {
+    final android = Theme.of(context).platform == TargetPlatform.android;
 
-  Widget _barisLayanan(Laundry laundry, Layanan layanan) {
     return Card(
       color: AppColors.putih,
       elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: const BorderSide(color: AppColors.border),
       ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-        leading: const DecoratedBox(
-          decoration: BoxDecoration(
-            color: AppColors.primarySoft,
-            borderRadius: BorderRadius.all(Radius.circular(12)),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(9),
-            child: Icon(
-              Icons.local_laundry_service_rounded,
-              size: 20,
+      child: Column(
+        children: [
+          ListTile(
+            leading: const Icon(
+              Icons.receipt_long_outlined,
               color: AppColors.primary,
             ),
+            title: Text(
+              'Lihat layanan & harga',
+              style: AppFonts.heading(size: 14),
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _bukaDetail(laundry),
           ),
-        ),
-        title: Text(layanan.nama, style: AppFonts.heading(size: 14)),
-        subtitle: Text(
-          'Estimasi ${layanan.estimasi}',
-          style: AppFonts.body(size: 12, color: AppColors.teksAbu),
-        ),
-        trailing: Text(
-          layanan.harga,
-          style: AppFonts.body(
-            size: 12,
-            weight: FontWeight.w700,
-            color: AppColors.primaryDark,
+          const Divider(height: 1, indent: 16, endIndent: 16),
+          ListTile(
+            leading: const Icon(
+              Icons.location_on_outlined,
+              color: AppColors.primary,
+            ),
+            title: Text('Lokasi mitra', style: AppFonts.heading(size: 14)),
+            subtitle: Text(
+              laundry.lokasi,
+              style: AppFonts.body(size: 12, color: AppColors.teksAbu),
+            ),
+            trailing: Icon(
+              android ? Icons.open_in_new : Icons.chevron_right_rounded,
+            ),
+            onTap: android
+                ? () => DetailLaundryPage.bukaPeta(context, laundry)
+                : () => _bukaDetail(laundry),
           ),
-        ),
-        onTap: () => _bukaDetail(laundry),
+        ],
       ),
     );
   }
 
   List<Widget> _buildUserHome(AsyncSnapshot<List<Laundry>> katalog) {
-    final kataKunci = searchC.text.trim().toLowerCase();
     final daftar = katalog.data ?? const <Laundry>[];
-    final hasil = daftar
-        .where(
-          (laundry) =>
-              _mitraCocok(laundry, kataKunci) ||
-              laundry.layanan.any(
-                (layanan) => _layananCocok(layanan, kataKunci),
-              ),
-        )
-        .toList();
+
     return [
       _header(false),
-      if (daftar.length == 1) ...[
-        const SizedBox(height: 16),
-        _panelMitra(daftar.single),
-      ],
-      const SizedBox(height: 20),
-      TextField(
-        controller: searchC,
-        focusNode: searchFocus,
-        onTap: () {
-          searchFocus.requestFocus();
-          SystemChannels.textInput.invokeMethod('TextInput.show');
-        },
-        onTapOutside: (_) => FocusScope.of(context).unfocus(),
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(
-          hintText: 'Cari layanan, laundry, atau lokasi',
-          prefixIcon: const Icon(
-            Icons.search_rounded,
-            color: AppColors.primary,
-          ),
-          suffixIcon: searchC.text.isNotEmpty
-              ? IconButton(
-                  onPressed: () {
-                    searchC.clear();
-                    setState(() {});
-                  },
-                  icon: const Icon(Icons.close_rounded),
-                )
-              : null,
-          contentPadding: const EdgeInsets.symmetric(vertical: 14),
-        ),
-      ),
-      if (daftar.any((laundry) => laundry.layanan.isNotEmpty)) ...[
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            _pintasanLayanan('Semua', '', Icons.grid_view_rounded),
-            if (daftar.any(
-              (laundry) => laundry.layanan.any(
-                (layanan) => _layananCocok(layanan, 'cuci'),
-              ),
-            ))
-              _pintasanLayanan('Cuci', 'cuci', Icons.water_drop_outlined),
-            if (daftar.any(
-              (laundry) => laundry.layanan.any(
-                (layanan) => _layananCocok(layanan, 'setrika'),
-              ),
-            ))
-              _pintasanLayanan('Setrika', 'setrika', Icons.iron_outlined),
-          ],
-        ),
-      ],
       const SizedBox(height: 16),
-      if (_repository.modeDemo)
-        _judulBagian('Katalog Layanan', 'Data demo')
-      else
-        Text('Katalog Layanan', style: AppFonts.heading(size: 17)),
-      const SizedBox(height: 8),
       if (katalog.connectionState == ConnectionState.waiting)
         const Center(child: CircularProgressIndicator())
       else if (katalog.hasError)
         Column(
           children: [
-            const Text('Katalog gagal dimuat.'),
+            const Text('Informasi mitra gagal dimuat.'),
             TextButton(
               onPressed: () {
                 setState(() => _katalog = _repository.ambilKatalog());
@@ -609,28 +522,16 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
           ],
         )
-      else if (hasil.isEmpty)
-        Text(
-          searchC.text.trim().isEmpty
-              ? 'Belum ada laundry tersedia.'
-              : 'Hasil pencarian tidak ditemukan.',
-        )
+      else if (daftar.isEmpty)
+        const Text('Belum ada mitra tersedia.')
       else
-        for (final laundry in hasil) ...[
-          if (daftar.length > 1)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(laundry.nama, style: AppFonts.heading(size: 16)),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => _bukaDetail(laundry),
-            ),
-          if (laundry.layanan.isEmpty)
-            const Text('Belum ada layanan tersedia.'),
-          for (final layanan in laundry.layanan)
-            if (_mitraCocok(laundry, kataKunci) ||
-                _layananCocok(layanan, kataKunci))
-              _barisLayanan(laundry, layanan),
+        for (final laundry in daftar) ...[
+          _panelMitra(laundry),
+          const SizedBox(height: 12),
+          _aksiMitra(laundry),
+          const SizedBox(height: 16),
         ],
+      if (_repository.modeDemo) const Text('Data demo'),
     ];
   }
 
