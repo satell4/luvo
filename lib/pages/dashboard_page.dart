@@ -15,6 +15,8 @@ import 'katalog_laundry_page.dart' show daftarLaundry;
 import 'detail_laundry_page.dart';
 import 'konfirmasi_pesanan_mitra_page.dart';
 import 'profile_page.dart';
+import 'notifikasi_page.dart';
+import '../services/notifikasi_service.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -160,35 +162,62 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
         ),
-        Container(
-          decoration: BoxDecoration(
-            color: AppColors.putih,
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Stack(
-            children: [
-              IconButton(
-                onPressed: () {},
-                icon: const Icon(
-                  Icons.notifications_none_rounded,
-                  color: AppColors.teks,
-                ),
+        AnimatedBuilder(
+          animation: NotifikasiService.instance,
+          builder: (context, _) {
+            final unread = NotifikasiService.instance.jumlahBelumDibaca;
+            return Container(
+              decoration: BoxDecoration(
+                color: AppColors.putih,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.border),
               ),
-              Positioned(
-                top: 12,
-                right: 13,
-                child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: const BoxDecoration(
-                    color: AppColors.merah,
-                    shape: BoxShape.circle,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  IconButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const NotifikasiPage(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(
+                      Icons.notifications_none_rounded,
+                      color: AppColors.teks,
+                    ),
                   ),
-                ),
+                  if (unread > 0)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        constraints: const BoxConstraints(
+                          minWidth: 16,
+                          minHeight: 16,
+                        ),
+                        decoration: const BoxDecoration(
+                          color: AppColors.merah,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          unread > 9 ? '9+' : '$unread',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
       ],
     );
