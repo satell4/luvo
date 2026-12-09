@@ -3,6 +3,15 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/pesanan.dart';
 
+class PersetujuanOverloadDiperlukan implements Exception {
+  final InformasiOverload informasi;
+
+  PersetujuanOverloadDiperlukan(this.informasi);
+
+  @override
+  String toString() => informasi.pesan;
+}
+
 class PesananService {
   static const String baseUrl = String.fromEnvironment(
     'API_URL',
@@ -42,20 +51,37 @@ class PesananService {
   static Future<Pesanan> kirimPesanan(
     Pesanan pesanan, {
     int? userId,
+    bool setujuOverload = false,
+    String pilihanOverload = 'tambahEstimasi',
   }) async {
+    final data = pesanan.toJson(userId: userId);
+
+    data['setujuOverload'] = setujuOverload;
+    data['pilihanOverload'] = pilihanOverload;
+
     final respon = await http
         .post(
           Uri.parse('$baseUrl/api/pesanan'),
           headers: header,
-          body: jsonEncode(pesanan.toJson(userId: userId)),
+          body: jsonEncode(data),
         )
         .timeout(batasWaktu);
 
-    if (respon.statusCode != 201) {
-      throw Exception(ambilPesanError(respon));
+    if (respon.statusCode == 201) {
+      return Pesanan.fromJson(jsonDecode(respon.body));
     }
 
-    return Pesanan.fromJson(jsonDecode(respon.body));
+    if (respon.statusCode == 409) {
+      final dataError = jsonDecode(respon.body);
+
+      if (dataError['perluPersetujuan'] == true) {
+        throw PersetujuanOverloadDiperlukan(
+          InformasiOverload.fromJson(dataError),
+        );
+      }
+    }
+
+    throw Exception(ambilPesanError(respon));
   }
 
   static Future<List<Pesanan>> ambilSemuaPesanan({
@@ -75,9 +101,7 @@ class PesananService {
 
     final List<dynamic> data = jsonDecode(respon.body);
 
-    return data
-        .map((item) => Pesanan.fromJson(item))
-        .toList();
+    return data.map((item) => Pesanan.fromJson(item)).toList();
   }
 
   static Future<List<Pesanan>> ambilRiwayatPesanan({
@@ -99,9 +123,7 @@ class PesananService {
 
     final List<dynamic> data = jsonDecode(respon.body);
 
-    return data
-        .map((item) => Pesanan.fromJson(item))
-        .toList();
+    return data.map((item) => Pesanan.fromJson(item)).toList();
   }
 
   static Future<Pesanan> ambilDetailPesanan(int id) async {
@@ -161,11 +183,13 @@ class PesananService {
 
   static Future<KapasitasHarian> ambilKapasitas({
     String? tanggal,
+    double beratKg = 0,
   }) async {
     final uri = Uri.parse('$baseUrl/api/kapasitas').replace(
-      queryParameters: tanggal == null
-          ? null
-          : {'tanggal': tanggal},
+      queryParameters: {
+        'tanggal': ?tanggal,
+        'beratKg': beratKg.toString(),
+      },
     );
 
     final respon = await http.get(uri).timeout(batasWaktu);
@@ -177,7 +201,9 @@ class PesananService {
     return KapasitasHarian.fromJson(jsonDecode(respon.body));
   }
 
-  static Future<void> ubahKapasitas(double kapasitasHarianKg) async {
+  static Future<void> ubahKapasitas(
+    double kapasitasHarianKg,
+  ) async {
     final respon = await http
         .patch(
           Uri.parse('$baseUrl/api/kapasitas'),
