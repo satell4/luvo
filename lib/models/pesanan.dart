@@ -132,8 +132,7 @@ class Pesanan {
     final menit = jamAntar.minute.toString().padLeft(2, '0');
     final idPengguna = userId ?? this.userId;
 
-    return {
-      'userId': ?idPengguna,
+    final data = <String, dynamic>{
       'namaPelanggan': namaPelanggan,
       'alamat': alamat,
       'jarakKm': jarakKm,
@@ -144,6 +143,12 @@ class Pesanan {
       'jamJemput': jamJemput,
       'jamAntar': '$jam:$menit',
     };
+
+    if (idPengguna != null) {
+      data['userId'] = idPengguna;
+    }
+
+    return data;
   }
 
   factory Pesanan.fromJson(Map<String, dynamic> json) {
@@ -208,8 +213,7 @@ class RiwayatStatusPesanan {
   factory RiwayatStatusPesanan.fromJson(Map<String, dynamic> json) {
     return RiwayatStatusPesanan(
       id: int.tryParse(json['id']?.toString() ?? '') ?? 0,
-      pesananId:
-          int.tryParse(json['pesananId']?.toString() ?? '') ?? 0,
+      pesananId: int.tryParse(json['pesananId']?.toString() ?? '') ?? 0,
       status: statusDariJson(json['status']),
       keterangan: json['keterangan']?.toString() ?? '',
       dibuatPada: DateTime.tryParse(
@@ -225,6 +229,10 @@ class KapasitasHarian {
   final double? kapasitasHarianKg;
   final double terpakaiKg;
   final double? sisaKg;
+  final double proyeksiKg;
+  final double kelebihanKg;
+  final int tambahanEstimasiHari;
+  final bool slotTersedia;
   final bool overload;
 
   KapasitasHarian({
@@ -232,6 +240,10 @@ class KapasitasHarian {
     required this.kapasitasHarianKg,
     required this.terpakaiKg,
     required this.sisaKg,
+    this.proyeksiKg = 0,
+    this.kelebihanKg = 0,
+    this.tambahanEstimasiHari = 0,
+    this.slotTersedia = true,
     required this.overload,
   });
 
@@ -242,7 +254,62 @@ class KapasitasHarian {
           (json['kapasitasHarianKg'] as num?)?.toDouble(),
       terpakaiKg: (json['terpakaiKg'] as num?)?.toDouble() ?? 0,
       sisaKg: (json['sisaKg'] as num?)?.toDouble(),
+      proyeksiKg: (json['proyeksiKg'] as num?)?.toDouble() ?? 0,
+      kelebihanKg: (json['kelebihanKg'] as num?)?.toDouble() ?? 0,
+      tambahanEstimasiHari:
+          (json['tambahanEstimasiHari'] as num?)?.toInt() ?? 0,
+      slotTersedia: json['slotTersedia'] != false,
       overload: json['overload'] == true,
+    );
+  }
+}
+
+class InformasiOverload {
+  final String pesan;
+  final KapasitasHarian? kapasitas;
+  final int tambahanEstimasiHari;
+  final String estimasiSelesai;
+  final String? tanggalJemputAlternatif;
+  final String? estimasiSelesaiAlternatif;
+
+  InformasiOverload({
+    required this.pesan,
+    this.kapasitas,
+    required this.tambahanEstimasiHari,
+    required this.estimasiSelesai,
+    this.tanggalJemputAlternatif,
+    this.estimasiSelesaiAlternatif,
+  });
+
+  factory InformasiOverload.fromJson(Map<String, dynamic> json) {
+    final kapasitasJson = json['kapasitas'] is Map
+        ? Map<String, dynamic>.from(json['kapasitas'])
+        : null;
+
+    final opsiJson = json['opsiPenyesuaian'] is Map
+        ? Map<String, dynamic>.from(json['opsiPenyesuaian'])
+        : <String, dynamic>{};
+
+    final tambahJson = opsiJson['tambahEstimasi'] is Map
+        ? Map<String, dynamic>.from(opsiJson['tambahEstimasi'])
+        : <String, dynamic>{};
+
+    final geserJson = opsiJson['geserJadwal'] is Map
+        ? Map<String, dynamic>.from(opsiJson['geserJadwal'])
+        : null;
+
+    return InformasiOverload(
+      pesan: json['pesan']?.toString() ?? 'Kapasitas harian terlampaui',
+      kapasitas: kapasitasJson == null
+          ? null
+          : KapasitasHarian.fromJson(kapasitasJson),
+      tambahanEstimasiHari:
+          (tambahJson['tambahanEstimasiHari'] as num?)?.toInt() ?? 0,
+      estimasiSelesai: tambahJson['estimasiSelesai']?.toString() ?? '',
+      tanggalJemputAlternatif:
+          geserJson?['tanggalJemput']?.toString(),
+      estimasiSelesaiAlternatif:
+          geserJson?['estimasiSelesai']?.toString(),
     );
   }
 }

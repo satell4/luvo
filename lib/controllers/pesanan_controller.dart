@@ -13,6 +13,7 @@ class PesananController extends ChangeNotifier {
 
   Pesanan? _pesananAktif;
   KapasitasHarian? _kapasitas;
+  InformasiOverload? _informasiOverload;
 
   bool _sedangMemuat = false;
   bool _sedangMemuatRiwayat = false;
@@ -26,6 +27,7 @@ class PesananController extends ChangeNotifier {
 
   Pesanan? get pesananAktif => _pesananAktif;
   KapasitasHarian? get kapasitas => _kapasitas;
+  InformasiOverload? get informasiOverload => _informasiOverload;
 
   bool get sedangMemuat => _sedangMemuat;
   bool get sedangMemuatRiwayat => _sedangMemuatRiwayat;
@@ -96,7 +98,11 @@ class PesananController extends ChangeNotifier {
     }
   }
 
-  Future<Pesanan?> buatPesanan(Pesanan pesanan) async {
+  Future<Pesanan?> buatPesanan(
+    Pesanan pesanan, {
+    bool setujuOverload = false,
+    String pilihanOverload = 'tambahEstimasi',
+  }) async {
     final user = AuthController.instance.currentUser;
 
     if (user == null || user.id == null) {
@@ -106,6 +112,7 @@ class PesananController extends ChangeNotifier {
     }
 
     _pesanError = null;
+    _informasiOverload = null;
     _sedangMemperbarui = true;
     notifyListeners();
 
@@ -113,12 +120,21 @@ class PesananController extends ChangeNotifier {
       final hasil = await PesananService.kirimPesanan(
         pesanan,
         userId: user.id,
+        setujuOverload: setujuOverload,
+        pilihanOverload: pilihanOverload,
+      );
+
+      _daftarPesanan.removeWhere(
+        (item) => item.id == hasil.id,
       );
 
       _daftarPesanan.insert(0, hasil);
       _pesananAktif = hasil;
 
       return hasil;
+    } on PersetujuanOverloadDiperlukan catch (e) {
+      _informasiOverload = e.informasi;
+      return null;
     } catch (e) {
       _pesanError = PesananService.pesanGagal(e);
       return null;
@@ -126,6 +142,40 @@ class PesananController extends ChangeNotifier {
       _sedangMemperbarui = false;
       notifyListeners();
     }
+  }
+
+  Future<void> periksaKapasitas({
+    required String tanggal,
+    required double beratKg,
+  }) async {
+    _sedangMemuatKapasitas = true;
+    _pesanError = null;
+    notifyListeners();
+
+    try {
+      _kapasitas = await PesananService.ambilKapasitas(
+        tanggal: tanggal,
+        beratKg: beratKg,
+      );
+    } catch (e) {
+      _pesanError = PesananService.pesanGagal(e);
+    } finally {
+      _sedangMemuatKapasitas = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> muatKapasitas({
+    String? tanggal,
+    double beratKg = 0,
+  }) async {
+    final tanggalDipilih = tanggal ??
+        DateTime.now().toIso8601String().substring(0, 10);
+
+    await periksaKapasitas(
+      tanggal: tanggalDipilih,
+      beratKg: beratKg,
+    );
   }
 
   Future<bool> ubahStatus(
@@ -176,23 +226,6 @@ class PesananController extends ChangeNotifier {
     }
   }
 
-  Future<void> muatKapasitas({String? tanggal}) async {
-    _sedangMemuatKapasitas = true;
-    _pesanError = null;
-    notifyListeners();
-
-    try {
-      _kapasitas = await PesananService.ambilKapasitas(
-        tanggal: tanggal,
-      );
-    } catch (e) {
-      _pesanError = PesananService.pesanGagal(e);
-    } finally {
-      _sedangMemuatKapasitas = false;
-      notifyListeners();
-    }
-  }
-
   Future<bool> ubahKapasitas(double kapasitasHarianKg) async {
     final user = AuthController.instance.currentUser;
 
@@ -219,6 +252,12 @@ class PesananController extends ChangeNotifier {
     }
   }
 
+  void bersihkanInformasiOverload() {
+    _informasiOverload = null;
+    _pesanError = null;
+    notifyListeners();
+  }
+
   void bersihkanError() {
     _pesanError = null;
     notifyListeners();
@@ -229,6 +268,7 @@ class PesananController extends ChangeNotifier {
     _riwayatStatus = [];
     _pesananAktif = null;
     _kapasitas = null;
+    _informasiOverload = null;
     _pesanError = null;
     _sedangMemuat = false;
     _sedangMemuatRiwayat = false;

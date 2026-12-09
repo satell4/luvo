@@ -6,12 +6,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-
 import '../data/dummy_pesanan.dart';
 import '../models/pesanan.dart';
 import '../models/notifikasi.dart';
 import '../services/notifikasi_service.dart';
-import '../services/pesanan_service.dart';
+import '../controllers/pesanan_controller.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_rupiah.dart';
 import '../utils/format_tanggal.dart';
@@ -21,7 +20,10 @@ import 'camera_page.dart';
 class KonfirmasiPesananMitraPage extends StatefulWidget {
   final Pesanan pesanan;
 
-  const KonfirmasiPesananMitraPage({super.key, required this.pesanan});
+  const KonfirmasiPesananMitraPage({
+    super.key,
+    required this.pesanan,
+  });
 
   @override
   State<KonfirmasiPesananMitraPage> createState() =>
@@ -59,17 +61,20 @@ class _KonfirmasiPesananMitraPageState
   }
 
   Color warnaStatus() {
-    if (pesanan.status == StatusPesanan.diterima) {
-      return AppColors.accent;
+    switch (pesanan.status) {
+      case StatusPesanan.diterima:
+        return AppColors.accent;
+      case StatusPesanan.ditolak:
+      case StatusPesanan.dibatalkan:
+        return AppColors.merah;
+      default:
+        return AppColors.teksAbu;
     }
-    if (pesanan.status == StatusPesanan.ditolak) {
-      return AppColors.merah;
-    }
-    return AppColors.teksAbu;
   }
 
   void tampilkanPesan(String teks, {bool isError = false}) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(teks),
@@ -82,7 +87,9 @@ class _KonfirmasiPesananMitraPageState
     try {
       final hasilPath = await Navigator.push<String>(
         context,
-        MaterialPageRoute(builder: (context) => const CameraPage()),
+        MaterialPageRoute(
+          builder: (context) => const CameraPage(),
+        ),
       );
 
       if (hasilPath != null && mounted) {
@@ -91,7 +98,10 @@ class _KonfirmasiPesananMitraPageState
         });
       }
     } catch (e) {
-      tampilkanPesan('Gagal membuka kamera: $e', isError: true);
+      tampilkanPesan(
+        'Gagal membuka kamera: $e',
+        isError: true,
+      );
     }
   }
 
@@ -108,28 +118,40 @@ class _KonfirmasiPesananMitraPageState
       final folderDokumentasi = Directory(
         '${directory.path}/dokumentasi_cucian',
       );
+
       if (!await folderDokumentasi.exists()) {
         await folderDokumentasi.create(recursive: true);
       }
 
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final targetPath = '${folderDokumentasi.path}/galeri_$timestamp.jpg';
+      final targetPath =
+          '${folderDokumentasi.path}/galeri_$timestamp.jpg';
+
       final savedFile = await File(picked.path).copy(targetPath);
 
       if (!mounted) return;
+
       setState(() {
         _pathFotoDokumentasi = savedFile.path;
       });
+
       tampilkanPesan('Foto dari galeri berhasil disimpan!');
     } on PlatformException catch (e) {
-      tampilkanPesan('Izin akses galeri ditolak (${e.code}).', isError: true);
+      tampilkanPesan(
+        'Izin akses galeri ditolak (${e.code}).',
+        isError: true,
+      );
     } catch (e) {
-      tampilkanPesan('Gagal menyimpan foto dari galeri: $e', isError: true);
+      tampilkanPesan(
+        'Gagal menyimpan foto dari galeri: $e',
+        isError: true,
+      );
     }
   }
 
   Future<void> _cetakStrukPdf() async {
     if (_isPrinting) return;
+
     setState(() => _isPrinting = true);
 
     try {
@@ -198,7 +220,8 @@ class _KonfirmasiPesananMitraPageState
                   ),
                 pw.Divider(),
                 pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment:
+                      pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text(
                       'Biaya Layanan',
@@ -211,7 +234,8 @@ class _KonfirmasiPesananMitraPageState
                   ],
                 ),
                 pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment:
+                      pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text(
                       'Antar-Jemput',
@@ -225,7 +249,8 @@ class _KonfirmasiPesananMitraPageState
                 ),
                 pw.Divider(),
                 pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment:
+                      pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text(
                       'TOTAL ESTIMASI',
@@ -258,7 +283,8 @@ class _KonfirmasiPesananMitraPageState
 
       await Printing.layoutPdf(
         onLayout: (PdfPageFormat format) async => pdf.save(),
-        name: 'Struk_Luvo_${pesanan.namaPelanggan.replaceAll(' ', '_')}.pdf',
+        name:
+            'Struk_Luvo_${pesanan.namaPelanggan.replaceAll(' ', '_')}.pdf',
       );
     } catch (e) {
       tampilkanPesan(
@@ -272,26 +298,61 @@ class _KonfirmasiPesananMitraPageState
     }
   }
 
-  Future<void> simpanStatus(StatusPesanan statusBaru, String alasan) async {
+  Future<void> simpanStatus(
+    StatusPesanan statusBaru,
+    String alasan,
+  ) async {
     if (pesanan.id == null) {
-      tampilkanPesan('Pesanan tidak punya nomor, tidak bisa diproses');
+      tampilkanPesan(
+        'Pesanan tidak punya nomor, tidak bisa diproses',
+        isError: true,
+      );
       return;
     }
 
-    setState(() {
-      sedangMenyimpan = true;
-    });
+    if (pesanan.status != StatusPesanan.menungguKonfirmasi) {
+      tampilkanPesan(
+        'Pesanan sudah diproses sebelumnya',
+        isError: true,
+      );
+      return;
+    }
+
+    setState(() => sedangMenyimpan = true);
 
     try {
-      final Pesanan hasil = await PesananService.ubahStatus(
+      final berhasil =
+          await PesananController.instance.ubahStatus(
         pesanan.id!,
         statusBaru,
-        alasan,
+        alasanTolak: alasan,
+        keterangan: statusBaru == StatusPesanan.diterima
+            ? 'Pesanan diterima oleh mitra'
+            : 'Pesanan ditolak oleh mitra',
       );
+
       if (!mounted) return;
+
+      if (!berhasil) {
+        tampilkanPesan(
+          PesananController.instance.pesanError ??
+              'Gagal menyimpan status pesanan',
+          isError: true,
+        );
+        return;
+      }
+
+      final pesananTerbaru =
+          PesananController.instance.pesananAktif;
+
       setState(() {
-        pesanan.status = hasil.status;
-        pesanan.alasanTolak = hasil.alasanTolak;
+        if (pesananTerbaru != null) {
+          pesanan.status = pesananTerbaru.status;
+          pesanan.alasanTolak = pesananTerbaru.alasanTolak;
+        } else {
+          pesanan.status = statusBaru;
+          pesanan.alasanTolak = alasan;
+        }
       });
 
       if (statusBaru == StatusPesanan.diterima) {
@@ -312,17 +373,19 @@ class _KonfirmasiPesananMitraPageState
           pesananId: pesanan.id,
           context: context,
         );
-      } else {
-        tampilkanPesan('Pesanan ${teksStatus(hasil.status).toLowerCase()}');
       }
+
+      tampilkanPesan('Status pesanan berhasil diperbarui');
     } catch (galat) {
       if (!mounted) return;
-      tampilkanPesan('Gagal menyimpan: ${PesananService.pesanGagal(galat)}');
+
+      tampilkanPesan(
+        'Gagal menyimpan status: $galat',
+        isError: true,
+      );
     } finally {
       if (mounted) {
-        setState(() {
-          sedangMenyimpan = false;
-        });
+        setState(() => sedangMenyimpan = false);
       }
     }
   }
@@ -355,6 +418,8 @@ class _KonfirmasiPesananMitraPageState
   }
 
   void tolakPesanan() {
+    alasanController.clear();
+
     showDialog(
       context: context,
       builder: (context) {
@@ -402,7 +467,9 @@ class _KonfirmasiPesananMitraPageState
             width: 100,
             child: Text(
               label,
-              style: const TextStyle(color: AppColors.teksAbu),
+              style: const TextStyle(
+                color: AppColors.teksAbu,
+              ),
             ),
           ),
           Expanded(child: Text(isi)),
@@ -413,12 +480,17 @@ class _KonfirmasiPesananMitraPageState
 
   @override
   Widget build(BuildContext context) {
-    final bool sudahDiproses =
-        pesanan.status != StatusPesanan.menungguKonfirmasi || sedangMenyimpan;
-    final bool sudahDiterima = pesanan.status == StatusPesanan.diterima;
+    final sudahDiproses =
+        pesanan.status != StatusPesanan.menungguKonfirmasi ||
+            sedangMenyimpan;
+
+    final sudahDiterima =
+        pesanan.status == StatusPesanan.diterima;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Pesanan Masuk')),
+      appBar: AppBar(
+        title: const Text('Pesanan Masuk'),
+      ),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -429,7 +501,9 @@ class _KonfirmasiPesananMitraPageState
                   onPressed: sudahDiproses ? null : tolakPesanan,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.merah,
-                    side: const BorderSide(color: AppColors.merah),
+                    side: const BorderSide(
+                      color: AppColors.merah,
+                    ),
                     minimumSize: const Size(0, 50),
                   ),
                   child: const Text('Tolak'),
@@ -439,7 +513,16 @@ class _KonfirmasiPesananMitraPageState
               Expanded(
                 child: ElevatedButton(
                   onPressed: sudahDiproses ? null : terimaPesanan,
-                  child: const Text('Terima'),
+                  child: sedangMenyimpan
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Terima'),
                 ),
               ),
             ],
@@ -475,7 +558,9 @@ class _KonfirmasiPesananMitraPageState
                 if (pesanan.alasanTolak.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: Text('Alasan: ${pesanan.alasanTolak}'),
+                    child: Text(
+                      'Alasan: ${pesanan.alasanTolak}',
+                    ),
                   ),
               ],
             ),
@@ -499,7 +584,10 @@ class _KonfirmasiPesananMitraPageState
             isi: Column(
               children: [
                 barisInfo('Layanan', pesanan.layanan.nama),
-                barisInfo('Berat', '${pesanan.beratKg} kg (perkiraan)'),
+                barisInfo(
+                  'Berat',
+                  '${pesanan.beratKg} kg (perkiraan)',
+                ),
                 barisInfo(
                   'Catatan',
                   pesanan.catatan.isEmpty ? '-' : pesanan.catatan,
@@ -517,7 +605,10 @@ class _KonfirmasiPesananMitraPageState
                   'Jemput',
                   '${formatTanggal(pesanan.tanggalJemput)}, ${pesanan.jamJemput}',
                 ),
-                barisInfo('Antar', 'Pukul ${formatJam(pesanan.jamAntar)}'),
+                barisInfo(
+                  'Antar',
+                  'Pukul ${formatJam(pesanan.jamAntar)}',
+                ),
               ],
             ),
           ),
@@ -527,7 +618,10 @@ class _KonfirmasiPesananMitraPageState
             ikon: Icons.payments,
             isi: Text(
               formatRupiah(hitungTotal()),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -586,7 +680,9 @@ class _KonfirmasiPesananMitraPageState
                     const SizedBox(width: 10),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: sudahDiterima ? _pilihDariGaleri : null,
+                        onPressed: sudahDiterima
+                            ? _pilihDariGaleri
+                            : null,
                         icon: const Icon(Icons.photo_library),
                         label: const Text('Pilih Galeri'),
                       ),

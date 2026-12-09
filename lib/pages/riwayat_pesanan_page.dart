@@ -59,6 +59,14 @@ class _RiwayatPesananPageState extends State<RiwayatPesananPage> {
         : berat.toStringAsFixed(1);
   }
 
+  String _formatEstimasi(String tanggal) {
+    final hasil = DateTime.tryParse(tanggal);
+
+    if (hasil == null) return tanggal;
+
+    return formatTanggal(hasil);
+  }
+
   Future<void> _cetakStruk(Pesanan pesanan, int index) async {
     if (_printingId != null) return;
 
@@ -186,6 +194,48 @@ class _RiwayatPesananPageState extends State<RiwayatPesananPage> {
               color: AppColors.teksAbu,
             ),
           ),
+          if (pesanan.estimasiSelesai.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(
+                  Icons.event_available_rounded,
+                  size: 16,
+                  color: AppColors.primary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Estimasi Selesai: ${_formatEstimasi(pesanan.estimasiSelesai)}',
+                    style: AppFonts.body(
+                      size: 12,
+                      weight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (pesanan.tambahanEstimasiHari > 0) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.kuning.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'Penyesuaian overload: estimasi penyelesaian bertambah ${pesanan.tambahanEstimasiHari} hari sesuai persetujuanmu.',
+                style: AppFonts.body(
+                  size: 11,
+                  color: AppColors.teks,
+                  weight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
           if (pesanan.status == StatusPesanan.ditolak &&
               pesanan.alasanTolak.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -339,13 +389,6 @@ class _RiwayatPesananPageState extends State<RiwayatPesananPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Riwayat Pesanan'),
-        actions: [
-          IconButton(
-            onPressed: controller.muatDaftarPesanan,
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Muat Ulang',
-          ),
-        ],
       ),
       body: Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
