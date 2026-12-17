@@ -1,4 +1,8 @@
+
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geocoding/geocoding.dart';
+import 'package:latlong2/latlong.dart';
 import '../controllers/auth_controller.dart';
 import '../controllers/pesanan_controller.dart';
 import '../models/pesanan.dart';
@@ -16,10 +20,17 @@ class StatusPesananPage extends StatefulWidget {
 
 class _StatusPesananPageState extends State<StatusPesananPage> {
   final controller = PesananController.instance;
+  final Geocoding _geocoding = Geocoding();
 
   int? selectedPesananId;
   bool memuatDetail = true;
   int nomorPermintaan = 0;
+
+  static const String _alamatLaundry =
+      'Jl. Batununggal Indah Raya No.172, Batununggal, Kec. Bandung Kidul, Kota Bandung, Jawa Barat 40266';
+
+  int? _idPesananPeta;
+  Future<_KoordinatPeta>? _futureKoordinatPeta;
 
   bool get isMerchant =>
       AuthController.instance.currentUser?.role == 'merchant';
@@ -53,7 +64,6 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
     }
 
     final tersedia = daftar.any((item) => item.id == selectedPesananId);
-
     final id = tersedia ? selectedPesananId : daftar.first.id;
 
     setState(() {
@@ -220,6 +230,38 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
     return berat % 1 == 0 ? berat.toStringAsFixed(0) : berat.toStringAsFixed(1);
   }
 
+  Future<LatLng?> _koordinatDariAlamat(String alamat) async {
+    if (alamat.trim().isEmpty) return null;
+
+    try {
+      final hasil = await _geocoding.locationFromAddress(alamat.trim());
+
+      if (hasil.isEmpty) return null;
+
+      final lokasi = hasil.first;
+
+      if (!lokasi.latitude.isFinite || !lokasi.longitude.isFinite) {
+        return null;
+      }
+
+      return LatLng(lokasi.latitude, lokasi.longitude);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<_KoordinatPeta> _muatKoordinatPeta(Pesanan pesanan) async {
+    final hasil = await Future.wait<LatLng?>([
+      _koordinatDariAlamat(pesanan.alamat),
+      _koordinatDariAlamat(_alamatLaundry),
+    ]);
+
+    return _KoordinatPeta(
+      pelanggan: hasil[0],
+      laundry: hasil[1],
+    );
+  }
+
   Future<void> _perbaruiStatus(Pesanan pesanan) async {
     if (pesanan.id == null || !isMerchant) return;
 
@@ -370,17 +412,121 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
     }
   }
 
-  Widget _petaTracking() {
+  Widget _petaTracking(Pesanan pesanan) {
+    if (_idPesananPeta != pesanan.id || _futureKoordinatPeta == null) {
+      _idPesananPeta = pesanan.id;
+      _futureKoordinatPeta = _muatKoordinatPeta(pesanan);
+    }
+
     return SizedBox(
       height: 265,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
+      child: FutureBuilder<_KoordinatPeta>(
+        future: _futureKoordinatPeta,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return Container(
+              width: double.infinity,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.putih,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const CircularProgressIndicator(),
+            );
+          }
+
+          final data = snapshot.data;
+
+          if (data == null || data.points.isEmpty) {
+            return Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppColors.putih,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.location_off_outlined,
+                    size: 42,
+                    color: AppColors.teksAbu,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Lokasi tidak dapat ditemukan dari alamat pesanan.',
+                    textAlign: TextAlign.center,
+                    style: AppFonts.body(
+                      size: 12,
+                      color: AppColors.teksAbu,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          final markerPelanggan = data.pelanggan == null
+              ? null
+              : Marker(
+                  point: data.pelanggan!,
+                  width: 110,
+                  height: 78,
+                  child: _marker(
+                    Icons.person_pin_circle_rounded,
+                    AppColors.primary,
+                    'Pelanggan',
+                  ),
+                );
+
+          final markerLaundry = data.laundry == null
+              ? null
+              : Marker(
+                  point: data.laundry!,
+                  width: 110,
+                  height: 78,
+                  child: _marker(
+                    Icons.local_laundry_service_rounded,
+                    AppColors.accent,
+                    'Laundry',
+                  ),
+                );
+
           return Stack(
             children: [
-              Positioned.fill(child: CustomPaint(painter: _PetaJalanPainter())),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: FlutterMap(
+                  options: MapOptions(
+                    initialCenter: data.points.first,
+                    initialZoom: 14,
+                    initialCameraFit: data.points.length > 1
+                        ? CameraFit.coordinates(
+                            coordinates: data.points,
+                            padding: const EdgeInsets.all(48),
+                            maxZoom: 14,
+                          )
+                        : null,
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.example.luvo',
+                    ),
+                    MarkerLayer(
+                      markers: [
+                        ?markerPelanggan,
+                        ?markerLaundry,
+                      ],
+                    ),
+                  ],
+                ),
+              ),
               Positioned(
-                top: 14,
-                left: 16,
+                top: 12,
+                left: 12,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 11,
@@ -401,45 +547,33 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
                       const SizedBox(width: 6),
                       Text(
                         'Peta Lokasi',
-                        style: AppFonts.body(size: 11, weight: FontWeight.w700),
+                        style: AppFonts.body(
+                          size: 11,
+                          weight: FontWeight.w700,
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
               Positioned(
-                left: constraints.maxWidth * 0.17,
-                top: constraints.maxHeight * 0.25,
-                child: _marker(
-                  Icons.person_pin_circle_rounded,
-                  AppColors.primary,
-                  'Lokasi Kamu',
-                ),
-              ),
-              Positioned(
-                right: constraints.maxWidth * 0.13,
-                top: constraints.maxHeight * 0.61,
-                child: _marker(
-                  Icons.local_laundry_service_rounded,
-                  AppColors.accent,
-                  'Laundry',
-                ),
-              ),
-              Positioned(
-                bottom: 12,
-                right: 12,
+                bottom: 8,
+                right: 8,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 7,
+                    horizontal: 7,
+                    vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.94),
-                    borderRadius: BorderRadius.circular(10),
+                    color: Colors.white.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    'Peta sementara',
-                    style: AppFonts.body(size: 10, color: AppColors.teksAbu),
+                    '© OpenStreetMap contributors',
+                    style: AppFonts.body(
+                      size: 9,
+                      color: AppColors.teksAbu,
+                    ),
                   ),
                 ),
               ),
@@ -975,7 +1109,7 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
   Widget _tampilanUtama(Pesanan pesanan) {
     return Column(
       children: [
-        _petaTracking(),
+        _petaTracking(pesanan),
         Expanded(
           child: RefreshIndicator(
             onRefresh: _muatData,
@@ -1052,181 +1186,17 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
   }
 }
 
-class _PetaJalanPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final lebar = size.width;
-    final tinggi = size.height;
+class _KoordinatPeta {
+  final LatLng? pelanggan;
+  final LatLng? laundry;
 
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = const Color(0xFFF1F0E8),
-    );
+  const _KoordinatPeta({
+    this.pelanggan,
+    this.laundry,
+  });
 
-    final jalan = Paint()
-      ..color = const Color(0xFFFFFFFF)
-      ..strokeWidth = 10
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    final garisJalan = Paint()
-      ..color = const Color(0xFFD8DCE0)
-      ..strokeWidth = 1
-      ..style = PaintingStyle.stroke;
-
-    final jalanKecil = Paint()
-      ..color = const Color(0xFFFFFFFF)
-      ..strokeWidth = 6
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    final jalur = [
-      Path()
-        ..moveTo(lebar * 0.12, 0)
-        ..cubicTo(
-          lebar * 0.22,
-          tinggi * 0.25,
-          lebar * 0.08,
-          tinggi * 0.58,
-          lebar * 0.20,
-          tinggi,
-        ),
-      Path()
-        ..moveTo(lebar * 0.50, 0)
-        ..cubicTo(
-          lebar * 0.44,
-          tinggi * 0.30,
-          lebar * 0.64,
-          tinggi * 0.65,
-          lebar * 0.53,
-          tinggi,
-        ),
-      Path()
-        ..moveTo(lebar * 0.85, 0)
-        ..cubicTo(
-          lebar * 0.78,
-          tinggi * 0.30,
-          lebar * 0.95,
-          tinggi * 0.65,
-          lebar * 0.83,
-          tinggi,
-        ),
-      Path()
-        ..moveTo(0, tinggi * 0.25)
-        ..cubicTo(
-          lebar * 0.30,
-          tinggi * 0.15,
-          lebar * 0.68,
-          tinggi * 0.35,
-          lebar,
-          tinggi * 0.24,
-        ),
-      Path()
-        ..moveTo(0, tinggi * 0.76)
-        ..cubicTo(
-          lebar * 0.30,
-          tinggi * 0.62,
-          lebar * 0.72,
-          tinggi * 0.87,
-          lebar,
-          tinggi * 0.70,
-        ),
-      Path()
-        ..moveTo(0, tinggi * 0.48)
-        ..lineTo(lebar, tinggi * 0.45),
-    ];
-
-    for (final path in jalur) {
-      canvas.drawPath(path, jalan);
-      canvas.drawPath(path, garisJalan);
-    }
-
-    final jalanTambahan = [
-      Path()
-        ..moveTo(lebar * 0.30, 0)
-        ..lineTo(lebar * 0.28, tinggi * 0.45)
-        ..lineTo(lebar * 0.40, tinggi),
-      Path()
-        ..moveTo(lebar * 0.70, 0)
-        ..lineTo(lebar * 0.68, tinggi * 0.40)
-        ..lineTo(lebar * 0.76, tinggi),
-      Path()
-        ..moveTo(0, tinggi * 0.34)
-        ..lineTo(lebar * 0.36, tinggi * 0.31)
-        ..lineTo(lebar * 0.62, tinggi * 0.38)
-        ..lineTo(lebar, tinggi * 0.32),
-      Path()
-        ..moveTo(0, tinggi * 0.62)
-        ..lineTo(lebar * 0.36, tinggi * 0.57)
-        ..lineTo(lebar * 0.65, tinggi * 0.66)
-        ..lineTo(lebar, tinggi * 0.58),
-    ];
-
-    for (final path in jalanTambahan) {
-      canvas.drawPath(path, jalanKecil);
-      canvas.drawPath(path, garisJalan);
-    }
-
-    final sungai = Path()
-      ..moveTo(-10, tinggi * 0.08)
-      ..cubicTo(
-        lebar * 0.28,
-        tinggi * 0.18,
-        lebar * 0.38,
-        tinggi * 0.04,
-        lebar * 0.58,
-        tinggi * 0.18,
-      )
-      ..cubicTo(
-        lebar * 0.76,
-        tinggi * 0.30,
-        lebar * 0.84,
-        tinggi * 0.10,
-        lebar + 10,
-        tinggi * 0.20,
-      );
-
-    canvas.drawPath(
-      sungai,
-      Paint()
-        ..color = const Color(0xFFB9E1E9)
-        ..strokeWidth = 13
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round,
-    );
-
-    final rutePutus = Path()
-      ..moveTo(lebar * 0.24, tinggi * 0.30)
-      ..lineTo(lebar * 0.43, tinggi * 0.30)
-      ..lineTo(lebar * 0.43, tinggi * 0.46)
-      ..lineTo(lebar * 0.62, tinggi * 0.46);
-
-    final ruteLanjut = Path()
-      ..moveTo(lebar * 0.62, tinggi * 0.46)
-      ..lineTo(lebar * 0.62, tinggi * 0.70)
-      ..lineTo(lebar * 0.76, tinggi * 0.70);
-
-    final warnaRute = Paint()
-      ..color = const Color(0xFF3159B8)
-      ..strokeWidth = 2.5
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    for (final metric in rutePutus.computeMetrics()) {
-      var posisi = 0.0;
-
-      while (posisi < metric.length) {
-        final akhir = (posisi + 7).clamp(0.0, metric.length);
-        canvas.drawPath(metric.extractPath(posisi, akhir), warnaRute);
-        posisi += 12;
-      }
-    }
-
-    canvas.drawPath(ruteLanjut, warnaRute);
-  }
-
-  @override
-  bool shouldRepaint(covariant _PetaJalanPainter oldDelegate) {
-    return false;
-  }
+  List<LatLng> get points => [
+        if (pelanggan != null) pelanggan!,
+        if (laundry != null) laundry!,
+      ];
 }
