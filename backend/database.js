@@ -2,10 +2,10 @@ const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
 
 const NAMA_FILE = process.env.DB_FILE || 'luvo.db';
-
 const db = new DatabaseSync(NAMA_FILE === ':memory:' ? NAMA_FILE : path.join(__dirname, NAMA_FILE));
 
-// 1. Tabel Pesanan
+db.exec('PRAGMA foreign_keys = ON');
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS pesanan (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -26,11 +26,13 @@ db.exec(`
     total_harga INTEGER NOT NULL,
     status TEXT NOT NULL DEFAULT 'menungguKonfirmasi',
     alasan_tolak TEXT NOT NULL DEFAULT '',
-    dibuat_pada TEXT NOT NULL
+    dibuat_pada TEXT NOT NULL,
+    user_id INTEGER,
+    estimasi_selesai TEXT NOT NULL DEFAULT '',
+    tambahan_estimasi_hari INTEGER NOT NULL DEFAULT 0
   )
 `);
 
-// 2. Tabel Users (Kredensial dan Informasi Pengguna Lengkap)
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,18 +48,41 @@ db.exec(`
     kota TEXT DEFAULT '',
     kecamatan TEXT DEFAULT '',
     desa TEXT DEFAULT '',
+    jam_antar_default TEXT DEFAULT '16:00',
     dibuat_pada TEXT NOT NULL
   )
 `);
 
-// Seed default users jika tabel users masih kosong
+function tambahKolomJikaBelumAda(namaTabel, namaKolom, definisi) {
+  const kolom = db.prepare(`PRAGMA table_info(${namaTabel})`).all();
+
+  if (!kolom.some((item) => item.name === namaKolom)) {
+    db.exec(`ALTER TABLE ${namaTabel} ADD COLUMN ${namaKolom} ${definisi}`);
+  }
+}
+
+tambahKolomJikaBelumAda('pesanan', 'user_id', 'INTEGER');
+tambahKolomJikaBelumAda(
+  'pesanan',
+  'estimasi_selesai',
+  "TEXT NOT NULL DEFAULT ''"
+);
+tambahKolomJikaBelumAda(
+  'pesanan',
+  'tambahan_estimasi_hari',
+  'INTEGER NOT NULL DEFAULT 0'
+);
+tambahKolomJikaBelumAda('users', 'jam_antar_default', "TEXT DEFAULT '16:00'");
+
 const hitungUser = db.prepare('SELECT COUNT(*) AS total FROM users').get().total;
+
 if (hitungUser === 0) {
   const insertUser = db.prepare(`
     INSERT INTO users (
       name, email, password, role, no_hp, alamat, lokasi,
-      pin_lokasi_maps, provinsi, kota, kecamatan, desa, dibuat_pada
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      pin_lokasi_maps, provinsi, kota, kecamatan, desa,
+      jam_antar_default, dibuat_pada
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   insertUser.run(
@@ -73,6 +98,7 @@ if (hitungUser === 0) {
     'Kabupaten Bandung',
     'Dayeuhkolot',
     'Dayeuhkolot',
+    '16:00',
     new Date().toISOString()
   );
 
@@ -89,12 +115,53 @@ if (hitungUser === 0) {
     'Kabupaten Bandung',
     'Dayeuhkolot',
     'Sukapura',
+    '16:00',
     new Date().toISOString()
   );
 }
 
 db.exec(`
+  CREATE TABLE IF NOT EXISTS riwayat_status_pesanan (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pesanan_id INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    keterangan TEXT NOT NULL DEFAULT '',
+    dibuat_pada TEXT NOT NULL,
+    FOREIGN KEY (pesanan_id) REFERENCES pesanan(id) ON DELETE CASCADE
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_riwayat_status_pesanan_id
+  ON riwayat_status_pesanan(pesanan_id, id);
+
+  CREATE TABLE IF NOT EXISTS pengaturan_kapasitas (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    kapasitas_harian_kg REAL,
+    diperbarui_pada TEXT NOT NULL
+  );
+
+  INSERT OR IGNORE INTO pengaturan_kapasitas (
+    id, kapasitas_harian_kg, diperbarui_pada
+  ) VALUES (1, NULL, '${new Date().toISOString()}');
+
+  INSERT INTO riwayat_status_pesanan (
+    pesanan_id, status, keterangan, dibuat_pada
+  )
+  SELECT
+    p.id,
+    p.status,
+    'Status awal pesanan',
+    p.dibuat_pada
+  FROM pesanan p
+  WHERE NOT EXISTS (
+    SELECT 1
+    FROM riwayat_status_pesanan r
+    WHERE r.pesanan_id = p.id
+  );
+`);
+
+db.exec(`
   BEGIN;
+
   CREATE TABLE IF NOT EXISTS laundry (
     id INTEGER PRIMARY KEY,
     nama TEXT NOT NULL,
@@ -103,6 +170,7 @@ db.exec(`
     latitude REAL,
     longitude REAL
   );
+
   CREATE TABLE IF NOT EXISTS layanan_laundry (
     id INTEGER PRIMARY KEY,
     laundry_id INTEGER NOT NULL REFERENCES laundry(id),
@@ -111,13 +179,21 @@ db.exec(`
     estimasi TEXT NOT NULL
   );
 
-  INSERT OR IGNORE INTO laundry (id, nama, lokasi, jam_operasional)
-  VALUES (1, 'Laundry Lauza',
+  INSERT OR IGNORE INTO laundry (
+    id, nama, lokasi, jam_operasional
+  ) VALUES (
+    1,
+    'Laundry Lauza',
     'Jl. Batununggal Indah Raya No.172, Batununggal, Kec. Bandung Kidul, Kota Bandung, Jawa Barat 40266',
-    '08.00 - 20.00');
-  INSERT OR IGNORE INTO layanan_laundry (id, laundry_id, nama, harga_per_kg, estimasi)
-  VALUES (1, 1, 'Cuci Kiloan', 7000, '2 hari'),
-         (2, 1, 'Cuci Setrika', 10000, '2 hari');
+    '08.00 - 20.00'
+  );
+
+  INSERT OR IGNORE INTO layanan_laundry (
+    id, laundry_id, nama, harga_per_kg, estimasi
+  ) VALUES
+    (1, 1, 'Cuci Kiloan', 7000, '2 hari'),
+    (2, 1, 'Cuci Setrika', 10000, '2 hari');
+
   COMMIT;
 `);
 
