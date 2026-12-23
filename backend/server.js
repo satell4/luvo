@@ -264,7 +264,7 @@ app.get('/api/laundry', (req, res) => {
 });
 
 app.get('/api/laundry/:id', (req, res) => {
-  const id = Number(req.params.id);
+  const id = /^[1-9]\d*$/.test(req.params.id) ? Number(req.params.id) : NaN;
   const laundry = Number.isSafeInteger(id) && id > 0 ? cariLaundry.get(id) : null;
   if (!laundry) return res.status(404).json({ pesan: 'Laundry tidak ditemukan' });
   res.json(laundryKeJson(laundry));
@@ -394,7 +394,9 @@ app.use((err, req, res, next) => {
   res.status(500).json({ pesan: 'Terjadi kesalahan pada server' });
 });
 
-app.listen(PORT, () => {
+module.exports = app;
+
+if (require.main === module) app.listen(PORT, () => {
   const jumlahPesanan = db.prepare('SELECT COUNT(*) AS n FROM pesanan').get().n;
   const jumlahUsers = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
   console.log('');

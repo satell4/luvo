@@ -378,6 +378,29 @@ class _DashboardPageState extends State<DashboardPage> {
       ),
       child: Column(
         children: [
+          if (laundry.layanan.isEmpty)
+            const ListTile(title: Text('Belum ada layanan tersedia.')),
+          for (final layanan in laundry.layanan) ...[
+            ListTile(
+              onTap: () => _bukaDetail(laundry),
+              title: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 12,
+                children: [
+                  Text(layanan.nama, style: AppFonts.heading(size: 15)),
+                  Text(
+                    layanan.harga,
+                    style: AppFonts.heading(
+                      size: 15,
+                      color: AppColors.primaryDark,
+                    ),
+                  ),
+                ],
+              ),
+              subtitle: Text('Estimasi ${layanan.estimasi}'),
+            ),
+            const Divider(height: 1, indent: 16, endIndent: 16),
+          ],
           ListTile(
             leading: const Icon(
               Icons.receipt_long_outlined,
