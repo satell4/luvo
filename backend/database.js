@@ -2,7 +2,7 @@ const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
 
 const NAMA_FILE = process.env.DB_FILE || 'luvo.db';
-const db = new DatabaseSync(path.join(__dirname, NAMA_FILE));
+const db = new DatabaseSync(NAMA_FILE === ':memory:' ? NAMA_FILE : path.join(__dirname, NAMA_FILE));
 
 db.exec('PRAGMA foreign_keys = ON');
 

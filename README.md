@@ -2,7 +2,7 @@
 
 Aplikasi Android untuk melihat layanan, memesan, dan memantau pesanan laundry. MVP menggunakan satu mitra.
 
-Repository: [ridanXD/luvo](https://github.com/ridanXD/luvo)
+Repository: [IlhamAlifAryasatya/Luvo_Private](https://github.com/IlhamAlifAryasatya/Luvo_Private)
 
 ## Fitur Utama
 
@@ -25,10 +25,10 @@ Repository: [ridanXD/luvo](https://github.com/ridanXD/luvo)
 
 ## Menjalankan Katalog
 
-1. Siapkan Flutter SDK dan perangkat atau emulator Android.
+1. Siapkan Node.js 24 atau 26, Flutter SDK dan perangkat atau emulator Android.
 2. Jalankan `flutter pub get`.
 3. Jalankan server dengan `npm ci` dan `npm start` di folder `backend`. Dari folder proyek, jalankan `flutter run`. Emulator Android memakai `http://10.0.2.2:3000` secara default.
-4. Masuk sebagai pelanggan. Pilih **Buat Pesanan** untuk membuka formulir, atau **Lihat layanan & harga** untuk melihat katalog di Detail Laundry.
+4. Masuk sebagai pelanggan. Beranda menampilkan layanan, harga per kg, dan estimasi dari server. Ketuk layanan atau **Lihat layanan & harga** untuk membuka Detail Laundry. Pilih **Buat Pesanan** untuk membuka formulir.
 5. Ketuk **Lokasi mitra** di Beranda atau **Buka di Google Maps** di Detail Laundry. Android membuka Google Maps atau browser melalui tautan HTTPS. Jika koordinat belum diisi, Maps memakai alamat dari server.
 
 ## Integrasi REST Katalog
@@ -76,9 +76,17 @@ Formulir saat ini menghitung harga per kilogram. Untuk layanan yang bisa dipesan
 | `lib/pages/detail_laundry_page.dart` | Profil mitra, daftar layanan, dan tombol Google Maps |
 | `android/app/src/main/kotlin/com/example/luvo/MainActivity.kt` | Membuka lokasi di Google Maps melalui Android |
 
-## Project Status
+## Backend dan pengujian
 
-Currently in planning and development.
+Endpoint Express berada di `backend/server.js`. Skema SQLite dan data awal berada di `backend/database.js`. Data awal Laundry Lauza menggunakan alamat di Bandung. Isi kedua koordinat di tabel `laundry` untuk membuka titik yang sudah diverifikasi.
+
+Jalankan dari root proyek setelah memasang dependensi. Tes API menggunakan SQLite di memori.
+
+```sh
+npm --prefix backend test
+flutter analyze
+flutter test
+```
 
 ## License
 

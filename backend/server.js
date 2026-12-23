@@ -529,6 +529,9 @@ app.get('/api/laundry', (req, res) => {
 });
 
 app.get('/api/laundry/:id', (req, res) => {
+  if (!/^[1-9]\d*$/.test(req.params.id) || !Number.isSafeInteger(Number(req.params.id))) {
+    return res.status(404).json({ pesan: 'Laundry tidak ditemukan' });
+  }
   const laundry = db.prepare(`
     SELECT * FROM laundry WHERE id = ?
   `).get(req.params.id);
@@ -973,7 +976,9 @@ app.use((error, req, res, next) => {
   });
 });
 
-app.listen(PORT, () => {
+module.exports = app;
+
+if (require.main === module) app.listen(PORT, () => {
   const jumlahPesanan = db.prepare(`
     SELECT COUNT(*) AS total FROM pesanan
   `).get().total;

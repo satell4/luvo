@@ -5,6 +5,7 @@
   "description": "REST API Luvo untuk menyimpan dan mengelola pesanan laundry",
   "main": "server.js",
   "scripts": {
+    "test": "node --test",
     "start": "node server.js",
     "tunnel": "cloudflared tunnel --url http://localhost:3000"
   },

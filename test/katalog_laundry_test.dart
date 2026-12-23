@@ -53,7 +53,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Laundry dari Server'), findsOneWidget);
-    expect(find.text('Cuci Kiloan'), findsNothing);
+    expect(find.text('Cuci Kiloan'), findsOneWidget);
+    expect(find.text('Rp8.500/kg'), findsOneWidget);
+    expect(find.text('Estimasi 2 hari'), findsOneWidget);
     await tester.tap(find.text('Buat Pesanan'));
     await tester.pumpAndSettle();
     expect(find.text('Cuci Kiloan'), findsOneWidget);
@@ -61,7 +63,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Lihat layanan & harga'));
+    await tester.tap(find.text('Cuci Kiloan'));
     await tester.pumpAndSettle();
 
     expect(paths, ['/api/laundry', '/api/laundry/17']);
