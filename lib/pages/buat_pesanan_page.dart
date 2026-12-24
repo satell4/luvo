@@ -8,6 +8,7 @@ import '../models/laundry.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_rupiah.dart';
 import '../utils/format_tanggal.dart';
+import '../utils/hitung_jarak.dart';
 import '../widgets/kartu_bagian.dart';
 import '../widgets/pilihan_layanan.dart';
 import 'ringkasan_pesanan_page.dart';
@@ -48,6 +49,9 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
   String? jamJemput;
   TimeOfDay jamAntar = jamAntarDefault;
 
+  double jarakKm = jarakDummy;
+  bool jarakDariPin = false;
+
   Timer? _timerKapasitas;
   int _nomorPemeriksaan = 0;
   bool _sedangPeriksaKapasitas = false;
@@ -58,6 +62,31 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
   void initState() {
     super.initState();
     _inisialisasiJamAntar();
+    _hitungJarak();
+  }
+
+  void _hitungJarak() {
+    final user = AuthController.instance.currentUser;
+    final pinPelanggan = ambilKoordinat(user?.pinLokasiMaps);
+
+    if (pinPelanggan == null) return;
+
+    final hasil = hitungJarakKm(
+      pinPelanggan[0],
+      pinPelanggan[1],
+      widget.laundry.latitude,
+      widget.laundry.longitude,
+    );
+
+    if (hasil == null) return;
+
+    jarakKm = hasil;
+    jarakDariPin = true;
+  }
+
+  String get alamatPelanggan {
+    final alamat = AuthController.instance.currentUser?.alamat ?? '';
+    return alamat.isEmpty ? alamatDummy : alamat;
   }
 
   void _inisialisasiJamAntar() {
@@ -206,6 +235,10 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
       return 'Isi perkiraan berat lebih dari 0 kg';
     }
 
+    if (ambilBerat() > 100) {
+      return 'Berat cucian maksimal 100 kg';
+    }
+
     if (tanggalJemput == null) {
       return 'Pilih tanggal penjemputan';
     }
@@ -236,7 +269,7 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
   }
 
   int hitungBiayaAntarJemput() {
-    return (tarifAntarJemputPerKm * jarakDummy).round();
+    return (tarifAntarJemputPerKm * jarakKm).round();
   }
 
   int hitungTotal() {
@@ -255,8 +288,8 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
 
     final pesanan = Pesanan(
       namaPelanggan: namaPelanggan,
-      alamat: alamatDummy,
-      jarakKm: jarakDummy,
+      alamat: alamatPelanggan,
+      jarakKm: jarakKm,
       layanan: layananDipilih!,
       beratKg: ambilBerat(),
       catatan: catatanController.text.trim(),
@@ -466,13 +499,21 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
                   ),
                 ),
                 Text(
-                  alamatDummy,
+                  alamatPelanggan,
                   style: const TextStyle(
                     color: AppColors.teksAbu,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text('Jarak: $jarakDummy km'),
+                Text('Jarak ke laundry: $jarakKm km'),
+                if (!jarakDariPin)
+                  const Text(
+                    'Pin lokasi belum diatur, jarak memakai perkiraan',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.teksAbu,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -591,7 +632,7 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
                         false,
                       ),
                       barisHarga(
-                        'Antar-jemput ($jarakDummy km)',
+                        'Antar-jemput ($jarakKm km)',
                         hitungBiayaAntarJemput(),
                         false,
                       ),
