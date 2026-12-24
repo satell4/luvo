@@ -92,6 +92,7 @@ class Pesanan {
   double jarakKm;
   LayananPesanan layanan;
   double beratKg;
+  double? beratAkhirKg;
   String catatan;
   DateTime tanggalJemput;
   String jamJemput;
@@ -113,6 +114,7 @@ class Pesanan {
     required this.jarakKm,
     required this.layanan,
     required this.beratKg,
+    this.beratAkhirKg,
     required this.catatan,
     required this.tanggalJemput,
     required this.jamJemput,
@@ -167,6 +169,7 @@ class Pesanan {
       jarakKm: (json['jarakKm'] as num?)?.toDouble() ?? 0,
       layanan: LayananPesanan.fromJson(layananJson),
       beratKg: (json['beratKg'] as num?)?.toDouble() ?? 0,
+      beratAkhirKg: (json['beratAkhirKg'] as num?)?.toDouble(),
       catatan: json['catatan']?.toString() ?? '',
       tanggalJemput: DateTime.tryParse(
             json['tanggalJemput']?.toString() ?? '',
@@ -193,6 +196,8 @@ class Pesanan {
           (json['tambahanEstimasiHari'] as num?)?.toInt() ?? 0,
     );
   }
+
+  double get beratDipakai => beratAkhirKg ?? beratKg;
 }
 
 class RiwayatStatusPesanan {

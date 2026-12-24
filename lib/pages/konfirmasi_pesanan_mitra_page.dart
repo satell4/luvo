@@ -35,6 +35,7 @@ class _KonfirmasiPesananMitraPageState
   bool sedangMenyimpan = false;
 
   final alasanController = TextEditingController();
+  final beratAkhirController = TextEditingController();
   final ImagePicker _picker = ImagePicker();
 
   String? _pathFotoDokumentasi;
@@ -45,11 +46,12 @@ class _KonfirmasiPesananMitraPageState
   @override
   void dispose() {
     alasanController.dispose();
+    beratAkhirController.dispose();
     super.dispose();
   }
 
   int hitungBiayaLayanan() {
-    return (pesanan.layanan.hargaPerKg * pesanan.beratKg).round();
+    return (pesanan.layanan.hargaPerKg * pesanan.beratDipakai).round();
   }
 
   int hitungBiayaAntarJemput() {
@@ -202,7 +204,7 @@ class _KonfirmasiPesananMitraPageState
                   style: const pw.TextStyle(fontSize: 9),
                 ),
                 pw.Text(
-                  'Berat     : ${pesanan.beratKg} kg',
+                  'Berat     : ${pesanan.beratDipakai} kg',
                   style: const pw.TextStyle(fontSize: 9),
                 ),
                 pw.Text(
@@ -417,6 +419,100 @@ class _KonfirmasiPesananMitraPageState
     );
   }
 
+  Future<void> simpanBeratAkhir(double beratAkhir) async {
+    if (pesanan.id == null) return;
+
+    setState(() => sedangMenyimpan = true);
+
+    final berhasil = await PesananController.instance.simpanBeratAkhir(
+      pesanan.id!,
+      beratAkhir,
+    );
+
+    if (!mounted) return;
+
+    setState(() => sedangMenyimpan = false);
+
+    if (!berhasil) {
+      tampilkanPesan(
+        PesananController.instance.pesanError ??
+            'Gagal menyimpan berat akhir',
+        isError: true,
+      );
+      return;
+    }
+
+    final pesananTerbaru = PesananController.instance.pesananAktif;
+
+    setState(() {
+      if (pesananTerbaru != null) {
+        pesanan.beratAkhirKg = pesananTerbaru.beratAkhirKg;
+        pesanan.biayaLayanan = pesananTerbaru.biayaLayanan;
+        pesanan.totalHarga = pesananTerbaru.totalHarga;
+      } else {
+        pesanan.beratAkhirKg = beratAkhir;
+      }
+    });
+
+    NotifikasiService.instance.tambahNotifikasi(
+      judul: 'Harga Akhir Pesanan #${pesanan.id}',
+      pesan:
+          'Cucian sudah ditimbang ${pesanan.beratDipakai} kg. Harga akhir ${formatRupiah(hitungTotal())}.',
+      tipe: TipeNotifikasi.konfirmasi,
+      pesananId: pesanan.id,
+      context: context,
+    );
+
+    tampilkanPesan('Harga akhir berhasil dikonfirmasi');
+  }
+
+  void isiBeratAkhir() {
+    beratAkhirController.text = pesanan.beratDipakai.toString();
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Berat Hasil Timbang'),
+          content: TextField(
+            controller: beratAkhirController,
+            keyboardType: const TextInputType.numberWithOptions(
+              decimal: true,
+            ),
+            decoration: InputDecoration(
+              labelText: 'Berat akhir (kg)',
+              helperText: 'Perkiraan pelanggan: ${pesanan.beratKg} kg',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Batal'),
+            ),
+            TextButton(
+              onPressed: () {
+                final teks = beratAkhirController.text.replaceAll(',', '.');
+                final berat = double.tryParse(teks) ?? 0;
+
+                if (berat <= 0 || berat > 100) {
+                  tampilkanPesan(
+                    'Berat harus lebih dari 0 dan maksimal 100 kg',
+                    isError: true,
+                  );
+                  return;
+                }
+
+                Navigator.pop(context);
+                simpanBeratAkhir(berat);
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void tolakPesanan() {
     alasanController.clear();
 
@@ -486,6 +582,11 @@ class _KonfirmasiPesananMitraPageState
 
     final sudahDiterima =
         pesanan.status == StatusPesanan.diterima;
+
+    final bisaTimbang = pesanan.status == StatusPesanan.diterima ||
+        pesanan.status == StatusPesanan.dijemput;
+
+    final sudahDitimbang = pesanan.beratAkhirKg != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -588,6 +689,11 @@ class _KonfirmasiPesananMitraPageState
                   'Berat',
                   '${pesanan.beratKg} kg (perkiraan)',
                 ),
+                if (sudahDitimbang)
+                  barisInfo(
+                    'Berat akhir',
+                    '${pesanan.beratAkhirKg} kg (ditimbang)',
+                  ),
                 barisInfo(
                   'Catatan',
                   pesanan.catatan.isEmpty ? '-' : pesanan.catatan,
@@ -614,14 +720,41 @@ class _KonfirmasiPesananMitraPageState
           ),
           const SizedBox(height: 16),
           KartuBagian(
-            judul: 'Total Estimasi',
+            judul: sudahDitimbang ? 'Harga Akhir' : 'Total Estimasi',
             ikon: Icons.payments,
-            isi: Text(
-              formatRupiah(hitungTotal()),
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+            isi: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  formatRupiah(hitungTotal()),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  sudahDitimbang
+                      ? 'Dihitung dari berat hasil timbang.'
+                      : 'Masih perkiraan. Timbang cucian untuk menetapkan harga akhir.',
+                  style: const TextStyle(
+                    color: AppColors.teksAbu,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: bisaTimbang && !sedangMenyimpan
+                      ? isiBeratAkhir
+                      : null,
+                  icon: const Icon(Icons.scale),
+                  label: Text(
+                    sudahDitimbang
+                        ? 'Ubah Berat Timbang'
+                        : 'Isi Berat Timbang',
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),

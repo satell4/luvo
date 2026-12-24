@@ -226,6 +226,50 @@ class PesananController extends ChangeNotifier {
     }
   }
 
+  Future<bool> simpanBeratAkhir(
+    int pesananId,
+    double beratAkhirKg,
+  ) async {
+    final user = AuthController.instance.currentUser;
+
+    if (user?.role != 'merchant') {
+      _pesanError = 'Hanya mitra yang dapat mengisi berat akhir';
+      notifyListeners();
+      return false;
+    }
+
+    _sedangMemperbarui = true;
+    _pesanError = null;
+    notifyListeners();
+
+    try {
+      final hasil = await PesananService.simpanBeratAkhir(
+        pesananId,
+        beratAkhirKg,
+      );
+
+      _pesananAktif = hasil;
+
+      final index = _daftarPesanan.indexWhere(
+        (pesanan) => pesanan.id == pesananId,
+      );
+
+      if (index != -1) {
+        _daftarPesanan[index] = hasil;
+      }
+
+      await muatRiwayatStatus(pesananId);
+
+      return true;
+    } catch (e) {
+      _pesanError = PesananService.pesanGagal(e);
+      return false;
+    } finally {
+      _sedangMemperbarui = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> ubahKapasitas(double kapasitasHarianKg) async {
     final user = AuthController.instance.currentUser;
 

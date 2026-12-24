@@ -181,6 +181,25 @@ class PesananService {
     return Pesanan.fromJson(jsonDecode(respon.body));
   }
 
+  static Future<Pesanan> simpanBeratAkhir(
+    int id,
+    double beratAkhirKg,
+  ) async {
+    final respon = await http
+        .patch(
+          Uri.parse('$baseUrl/api/pesanan/$id/berat-akhir'),
+          headers: header,
+          body: jsonEncode({'beratAkhirKg': beratAkhirKg}),
+        )
+        .timeout(batasWaktu);
+
+    if (respon.statusCode != 200) {
+      throw Exception(ambilPesanError(respon));
+    }
+
+    return Pesanan.fromJson(jsonDecode(respon.body));
+  }
+
   static Future<KapasitasHarian> ambilKapasitas({
     String? tanggal,
     double beratKg = 0,
