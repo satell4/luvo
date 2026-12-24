@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geocoding/geocoding.dart';
@@ -115,7 +114,7 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
   List<StatusPesanan> _statusSelanjutnya(StatusPesanan status) {
     switch (status) {
       case StatusPesanan.menungguKonfirmasi:
-        return [StatusPesanan.diterima, StatusPesanan.ditolak];
+        return [];
       case StatusPesanan.diterima:
         return [StatusPesanan.dijemput];
       case StatusPesanan.dijemput:
@@ -286,13 +285,9 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
                 const SizedBox(height: 12),
                 ...pilihan.map(
                   (status) => ListTile(
-                    leading: Icon(
-                      status == StatusPesanan.ditolak
-                          ? Icons.cancel_outlined
-                          : Icons.check_circle_outline,
-                      color: status == StatusPesanan.ditolak
-                          ? AppColors.merah
-                          : AppColors.primary,
+                    leading: const Icon(
+                      Icons.check_circle_outline,
+                      color: AppColors.primary,
                     ),
                     title: Text(teksStatus(status)),
                     onTap: () => Navigator.pop(context, status),
@@ -307,60 +302,9 @@ class _StatusPesananPageState extends State<StatusPesananPage> {
 
     if (statusBaru == null || !mounted) return;
 
-    String alasan = '';
-
-    if (statusBaru == StatusPesanan.ditolak) {
-      final alasanController = TextEditingController();
-
-      final hasilAlasan = await showDialog<String>(
-        context: context,
-        builder: (context) {
-          return AlertDialog(
-            title: const Text('Alasan Penolakan'),
-            content: TextField(
-              controller: alasanController,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                hintText: 'Masukkan alasan penolakan',
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Batal'),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(context, alasanController.text.trim());
-                },
-                child: const Text('Tolak Pesanan'),
-              ),
-            ],
-          );
-        },
-      );
-
-      alasanController.dispose();
-
-      if (hasilAlasan == null || !mounted) return;
-
-      if (hasilAlasan.trim().isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Alasan penolakan wajib diisi'),
-            backgroundColor: AppColors.merah,
-          ),
-        );
-        return;
-      }
-
-      alasan = hasilAlasan;
-    }
-
     final berhasil = await controller.ubahStatus(
       pesanan.id!,
       statusBaru,
-      alasanTolak: alasan,
       keterangan: 'Status diperbarui oleh mitra',
     );
 
