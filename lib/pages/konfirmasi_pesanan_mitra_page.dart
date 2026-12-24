@@ -6,10 +6,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-import '../data/dummy_pesanan.dart';
+import '../data/opsi_pesanan.dart';
 import '../models/pesanan.dart';
-import '../models/notifikasi.dart';
-import '../services/notifikasi_service.dart';
 import '../controllers/pesanan_controller.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_rupiah.dart';
@@ -357,26 +355,6 @@ class _KonfirmasiPesananMitraPageState
         }
       });
 
-      if (statusBaru == StatusPesanan.diterima) {
-        NotifikasiService.instance.tambahNotifikasi(
-          judul: 'Pesanan #${pesanan.id} Dikonfirmasi Mitra',
-          pesan:
-              'Pesanan dari ${pesanan.namaPelanggan} (${pesanan.layanan.nama}) telah diterima dan siap diproses.',
-          tipe: TipeNotifikasi.konfirmasi,
-          pesananId: pesanan.id,
-          context: context,
-        );
-      } else if (statusBaru == StatusPesanan.ditolak) {
-        NotifikasiService.instance.tambahNotifikasi(
-          judul: 'Pesanan #${pesanan.id} Ditolak',
-          pesan:
-              'Pesanan dari ${pesanan.namaPelanggan} ditolak: ${alasan.isNotEmpty ? alasan : "Kapasitas tidak mencukupi"}.',
-          tipe: TipeNotifikasi.ditolak,
-          pesananId: pesanan.id,
-          context: context,
-        );
-      }
-
       tampilkanPesan('Status pesanan berhasil diperbarui');
     } catch (galat) {
       if (!mounted) return;
@@ -453,15 +431,6 @@ class _KonfirmasiPesananMitraPageState
         pesanan.beratAkhirKg = beratAkhir;
       }
     });
-
-    NotifikasiService.instance.tambahNotifikasi(
-      judul: 'Harga Akhir Pesanan #${pesanan.id}',
-      pesan:
-          'Cucian sudah ditimbang ${pesanan.beratDipakai} kg. Harga akhir ${formatRupiah(hitungTotal())}.',
-      tipe: TipeNotifikasi.konfirmasi,
-      pesananId: pesanan.id,
-      context: context,
-    );
 
     tampilkanPesan('Harga akhir berhasil dikonfirmasi');
   }

@@ -20,8 +20,10 @@ class PesananService {
 
   static const Duration batasWaktu = Duration(seconds: 15);
 
-  static const Map<String, String> header = {
+  static String? token;
+  static Map<String, String> get header => {
     'Content-Type': 'application/json',
+    if (token != null) 'Authorization': 'Bearer $token',
   };
 
   static String pesanGagal(Object galat) {
@@ -93,7 +95,7 @@ class PesananService {
           : {'userId': userId.toString()},
     );
 
-    final respon = await http.get(uri).timeout(batasWaktu);
+    final respon = await http.get(uri, headers: header).timeout(batasWaktu);
 
     if (respon.statusCode != 200) {
       throw Exception(ambilPesanError(respon));
@@ -115,7 +117,7 @@ class PesananService {
           : {'userId': userId.toString()},
     );
 
-    final respon = await http.get(uri).timeout(batasWaktu);
+    final respon = await http.get(uri, headers: header).timeout(batasWaktu);
 
     if (respon.statusCode != 200) {
       throw Exception(ambilPesanError(respon));
@@ -128,7 +130,7 @@ class PesananService {
 
   static Future<Pesanan> ambilDetailPesanan(int id) async {
     final respon = await http
-        .get(Uri.parse('$baseUrl/api/pesanan/$id'))
+        .get(Uri.parse('$baseUrl/api/pesanan/$id'), headers: header)
         .timeout(batasWaktu);
 
     if (respon.statusCode != 200) {
@@ -142,7 +144,7 @@ class PesananService {
     int pesananId,
   ) async {
     final respon = await http
-        .get(Uri.parse('$baseUrl/api/pesanan/$pesananId/riwayat'))
+        .get(Uri.parse('$baseUrl/api/pesanan/$pesananId/riwayat'), headers: header)
         .timeout(batasWaktu);
 
     if (respon.statusCode != 200) {
@@ -211,7 +213,7 @@ class PesananService {
       },
     );
 
-    final respon = await http.get(uri).timeout(batasWaktu);
+    final respon = await http.get(uri, headers: header).timeout(batasWaktu);
 
     if (respon.statusCode != 200) {
       throw Exception(ambilPesanError(respon));

@@ -45,7 +45,7 @@ class ProfilePage extends StatelessWidget {
       final minuteStr = picked.minute.toString().padLeft(2, '0');
       final formatted = '$hourStr:$minuteStr';
 
-      await AuthController.instance.updateJamAntarDefault(formatted);
+      final error = await AuthController.instance.updateJamAntarDefault(formatted);
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -55,7 +55,7 @@ class ProfilePage extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
-            content: Row(
+            content: error == null ? Row(
               children: [
                 const Icon(Icons.check_circle_outline, color: Colors.white),
                 const SizedBox(width: 8),
@@ -66,11 +66,49 @@ class ProfilePage extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
+            ) : Text(error),
           ),
         );
       }
     }
+  }
+
+  Future<void> _ubahLokasi(BuildContext context) async {
+    final user = AuthController.instance.currentUser;
+    if (user == null) return;
+    final noHp = TextEditingController(text: user.noHp);
+    final alamat = TextEditingController(text: user.alamat);
+    final lokasi = TextEditingController(text: user.lokasi);
+    final pin = TextEditingController(text: user.pinLokasiMaps);
+    final simpan = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Ubah lokasi'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: noHp, decoration: const InputDecoration(labelText: 'Nomor HP')),
+          TextField(controller: alamat, decoration: const InputDecoration(labelText: 'Alamat lengkap')),
+          TextField(controller: lokasi, decoration: const InputDecoration(labelText: 'Wilayah / lokasi')),
+          TextField(controller: pin, decoration: const InputDecoration(labelText: 'Pin Maps (lat, lon)')),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Simpan')),
+        ],
+      ),
+    );
+    if (simpan == true) {
+      final error = await AuthController.instance.updateProfil({
+        'noHp': noHp.text.trim(),
+        'alamat': alamat.text.trim(), 'lokasi': lokasi.text.trim(),
+        'pinLokasiMaps': pin.text.trim(),
+      });
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error ?? 'Lokasi tersimpan di server')),
+        );
+      }
+    }
+    noHp.dispose(); alamat.dispose(); lokasi.dispose(); pin.dispose();
   }
 
   Widget _barisInfo(IconData ikon, String label, String isi) {
@@ -357,6 +395,11 @@ class ProfilePage extends StatelessWidget {
                     _barisInfo(Icons.home_outlined, 'Alamat Lengkap', alamat),
                     const Divider(height: 1, indent: 16, endIndent: 16),
                     _barisInfo(Icons.pin_drop_outlined, 'Pin Lokasi Maps', pinMaps),
+                    TextButton.icon(
+                      onPressed: () => _ubahLokasi(context),
+                      icon: const Icon(Icons.edit_location_alt_outlined),
+                      label: const Text('Ubah lokasi'),
+                    ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
                     _barisInfo(
                       isMerchant

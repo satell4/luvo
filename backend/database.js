@@ -75,51 +75,8 @@ tambahKolomJikaBelumAda(
 tambahKolomJikaBelumAda('users', 'jam_antar_default', "TEXT DEFAULT '16:00'");
 tambahKolomJikaBelumAda('pesanan', 'berat_akhir_kg', 'REAL');
 
-const hitungUser = db.prepare('SELECT COUNT(*) AS total FROM users').get().total;
-
-if (hitungUser === 0) {
-  const insertUser = db.prepare(`
-    INSERT INTO users (
-      name, email, password, role, no_hp, alamat, lokasi,
-      pin_lokasi_maps, provinsi, kota, kecamatan, desa,
-      jam_antar_default, dibuat_pada
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-
-  insertUser.run(
-    'Demo User',
-    'user@test.com',
-    '123',
-    'user',
-    '628123456789',
-    'Jl. Sukabirus No. 12',
-    'Dayeuhkolot, Kabupaten Bandung, Jawa Barat',
-    '-6.9730, 107.6300',
-    'Jawa Barat',
-    'Kabupaten Bandung',
-    'Dayeuhkolot',
-    'Dayeuhkolot',
-    '16:00',
-    new Date().toISOString()
-  );
-
-  insertUser.run(
-    'Demo Merchant',
-    'merchant@test.com',
-    '123',
-    'merchant',
-    '628987654321',
-    'Jl. Telekomunikasi No. 1',
-    'Dayeuhkolot, Kabupaten Bandung, Jawa Barat',
-    '-6.9740, 107.6315',
-    'Jawa Barat',
-    'Kabupaten Bandung',
-    'Dayeuhkolot',
-    'Sukapura',
-    '16:00',
-    new Date().toISOString()
-  );
-}
+// Hapus hanya akun contoh bawaan versi lama; akun riil tetap dipertahankan.
+db.prepare("DELETE FROM users WHERE email IN ('user@test.com', 'merchant@test.com')").run();
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS riwayat_status_pesanan (
@@ -161,6 +118,29 @@ db.exec(`
 `);
 
 db.exec(`
+  CREATE TABLE IF NOT EXISTS sesi (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kedaluwarsa TEXT NOT NULL
+  );
+`);
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS notifikasi (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    judul TEXT NOT NULL,
+    pesan TEXT NOT NULL,
+    tipe TEXT NOT NULL,
+    pesanan_id INTEGER REFERENCES pesanan(id) ON DELETE CASCADE,
+    dibaca INTEGER NOT NULL DEFAULT 0,
+    dibuat_pada TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_notifikasi_penerima
+  ON notifikasi(user_id, id DESC);
+`);
+
+db.exec(`
   BEGIN;
 
   CREATE TABLE IF NOT EXISTS laundry (
@@ -180,27 +160,31 @@ db.exec(`
     estimasi TEXT NOT NULL
   );
 
-  INSERT OR IGNORE INTO laundry (
-    id, nama, lokasi, jam_operasional
-  ) VALUES (
-    1,
-    'Laundry Lauza',
-    'Jl. Batununggal Indah Raya No.172, Batununggal, Kec. Bandung Kidul, Kota Bandung, Jawa Barat 40266',
-    '08.00 - 20.00'
+  DELETE FROM layanan_laundry
+  WHERE laundry_id = 1 AND EXISTS (
+    SELECT 1 FROM laundry WHERE id = 1 AND nama = 'Laundry Lauza'
+      AND lokasi = 'Jl. Batununggal Indah Raya No.172, Batununggal, Kec. Bandung Kidul, Kota Bandung, Jawa Barat 40266'
+  ) AND (
+    (id = 1 AND nama = 'Cuci Kiloan' AND harga_per_kg = 7000 AND estimasi = '2 hari') OR
+    (id = 2 AND nama = 'Cuci Setrika' AND harga_per_kg = 10000 AND estimasi = '2 hari')
   );
 
-  INSERT OR IGNORE INTO layanan_laundry (
-    id, laundry_id, nama, harga_per_kg, estimasi
-  ) VALUES
-    (1, 1, 'Cuci Kiloan', 7000, '2 hari'),
-    (2, 1, 'Cuci Setrika', 10000, '2 hari');
-
-  UPDATE laundry
-  SET latitude = -6.9578, longitude = 107.6334
-  WHERE id = 1 AND latitude IS NULL;
+  DELETE FROM laundry
+  WHERE id = 1 AND nama = 'Laundry Lauza'
+    AND lokasi = 'Jl. Batununggal Indah Raya No.172, Batununggal, Kec. Bandung Kidul, Kota Bandung, Jawa Barat 40266'
+    AND NOT EXISTS (SELECT 1 FROM layanan_laundry WHERE laundry_id = 1);
 
   COMMIT;
 `);
+
+// Akun lama tetap dapat dipakai, tetapi password plaintext tidak boleh tersisa.
+const { passwordHash } = require('./auth_password');
+for (const user of db.prepare('SELECT id, password FROM users').all()) {
+  if (!user.password.startsWith('scrypt:')) {
+    db.prepare('UPDATE users SET password = ? WHERE id = ?')
+      .run(passwordHash(user.password), user.id);
+  }
+}
 
 module.exports = db;
 module.exports.NAMA_FILE = NAMA_FILE;

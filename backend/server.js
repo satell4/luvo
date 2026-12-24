@@ -1,5 +1,8 @@
 const express = require('express');
+const { timingSafeEqual } = require('node:crypto');
 const db = require('./database');
+const notifikasi = require('./notifikasi');
+const auth = require('./auth');
 
 const PORT = process.env.PORT || 3000;
 const TARIF_ANTAR_JEMPUT_PER_KM = 2000;
@@ -54,6 +57,8 @@ app.use((req, res, next) => {
 
   next();
 });
+
+app.use('/api/notifikasi', auth.wajibLogin, notifikasi.router);
 
 function tanggalHariIniJakarta() {
   return new Intl.DateTimeFormat('en-CA', {
@@ -116,6 +121,15 @@ function cariUserByEmail(email) {
   return db.prepare(
     'SELECT * FROM users WHERE email = ?'
   ).get(email);
+}
+
+function pinValid(pin) {
+  if (!pin) return true;
+  if (typeof pin !== 'string' ||
+      !/^\s*-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?\s*$/.test(pin)) return false;
+  const parts = pin.split(',').map(Number);
+  return parts.length === 2 && parts.every(Number.isFinite) &&
+    Math.abs(parts[0]) <= 90 && Math.abs(parts[1]) <= 180;
 }
 
 function userKeJson(baris) {
@@ -372,10 +386,10 @@ app.get('/', (req, res) => {
 
 app.post('/api/auth/register', (req, res) => {
   const data = req.body || {};
-  const name = (data.name || '').trim();
-  const email = (data.email || '').trim().toLowerCase();
-  const password = data.password || '';
-  const role = (data.role || 'user').trim();
+  const name = typeof data.name === 'string' ? data.name.trim() : '';
+  const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
+  const password = typeof data.password === 'string' ? data.password : '';
+  const role = typeof data.role === 'string' ? data.role.trim() : '';
 
   if (!name || !email || !password) {
     return res.status(400).json({
@@ -383,16 +397,39 @@ app.post('/api/auth/register', (req, res) => {
     });
   }
 
-  if (!email.includes('@')) {
+  if (name.length > 80 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({
       pesan: 'Format email tidak valid',
     });
+  }
+
+  if (password.length < 8 || password.length > 128 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+    return res.status(400).json({ pesan: 'Password minimal 8 karakter, huruf besar, kecil, dan simbol' });
   }
 
   if (!['user', 'merchant'].includes(role)) {
     return res.status(400).json({
       pesan: 'Role pengguna tidak valid',
     });
+  }
+  if (role === 'merchant') {
+    const expected = process.env.MERCHANT_INVITE_CODE || '';
+    const supplied = typeof data.merchantCode === 'string' ? data.merchantCode : '';
+    const a = Buffer.from(expected);
+    const b = Buffer.from(supplied);
+    if (a.length < 16 || a.length !== b.length || !timingSafeEqual(a, b)) {
+      return res.status(403).json({ pesan: 'Kode pendaftaran mitra tidak valid' });
+    }
+  }
+
+  const profil = ['noHp', 'alamat', 'lokasi', 'pinLokasiMaps', 'provinsi', 'kota', 'kecamatan', 'desa'];
+  if (profil.some(field => data[field] != null &&
+      (typeof data[field] !== 'string' || data[field].length > 300))) {
+    return res.status(400).json({ pesan: 'Data profil tidak valid' });
+  }
+  if (!pinValid(data.pinLokasiMaps) ||
+      (data.noHp && !/^62\d{9,12}$/.test(data.noHp))) {
+    return res.status(400).json({ pesan: 'Nomor HP atau pin lokasi tidak valid' });
   }
 
   if (cariUserByEmail(email)) {
@@ -410,7 +447,7 @@ app.post('/api/auth/register', (req, res) => {
   `).run(
     name,
     email,
-    password,
+    auth.passwordHash(password),
     role,
     data.noHp || '',
     data.alamat || '',
@@ -427,12 +464,13 @@ app.post('/api/auth/register', (req, res) => {
   res.status(201).json({
     pesan: 'Registrasi berhasil',
     user: userKeJson(cariUserById(hasil.lastInsertRowid)),
+    token: auth.buatSesi(Number(hasil.lastInsertRowid)),
   });
 });
 
 app.post('/api/auth/login', (req, res) => {
-  const email = (req.body?.email || '').trim().toLowerCase();
-  const password = req.body?.password || '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
   if (!email || !password) {
     return res.status(400).json({
@@ -440,12 +478,13 @@ app.post('/api/auth/login', (req, res) => {
     });
   }
 
-  const user = db.prepare(`
-    SELECT * FROM users
-    WHERE email = ? AND password = ?
-  `).get(email, password);
+  if (email.length > 254 || password.length > 128) {
+    return res.status(400).json({ pesan: 'Input login terlalu panjang' });
+  }
 
-  if (!user) {
+  const user = cariUserByEmail(email);
+
+  if (!user || !auth.passwordCocok(password, user.password)) {
     return res.status(401).json({
       pesan: 'Email atau password salah',
     });
@@ -454,75 +493,42 @@ app.post('/api/auth/login', (req, res) => {
   res.json({
     pesan: 'Login berhasil',
     user: userKeJson(user),
+    token: auth.buatSesi(user.id),
   });
 });
 
-app.get('/api/auth/me/:id', (req, res) => {
-  const user = cariUserById(req.params.id);
-
-  if (!user) {
-    return res.status(404).json({
-      pesan: 'Pengguna tidak ditemukan',
-    });
-  }
-
-  res.json(userKeJson(user));
+app.get('/api/auth/me', auth.wajibLogin, (req, res) => {
+  res.json(userKeJson(req.user));
 });
 
-app.patch('/api/auth/me/:id/jam-antar', (req, res) => {
-  const user = cariUserById(req.params.id);
-  const jam = req.body?.jamAntarDefault || '16:00';
-
-  if (!user) {
-    return res.status(404).json({
-      pesan: 'Pengguna tidak ditemukan',
-    });
-  }
-
-  db.prepare(`
-    UPDATE users SET jam_antar_default = ?
-    WHERE id = ?
-  `).run(jam, user.id);
-
-  res.json({
-    pesan: 'Jam pengantaran default berhasil disimpan',
-    user: userKeJson(cariUserById(user.id)),
-  });
-});
-
-app.patch('/api/auth/jam-antar', (req, res) => {
+app.patch('/api/auth/me', auth.wajibLogin, (req, res) => {
   const data = req.body || {};
-  let user = null;
-
-  if (data.id) {
-    user = cariUserById(data.id);
-  } else if (data.email) {
-    user = cariUserByEmail(data.email.trim().toLowerCase());
+  const jam = data.jamAntarDefault ?? req.user.jam_antar_default;
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(jam)) {
+    return res.status(400).json({ pesan: 'Jam pengantaran harus HH:mm' });
   }
-
-  if (!user) {
-    return res.status(404).json({
-      pesan: 'Pengguna tidak ditemukan',
-    });
+  const fields = ['noHp', 'alamat', 'lokasi', 'pinLokasiMaps', 'provinsi', 'kota', 'kecamatan', 'desa'];
+  if (fields.some(field => data[field] != null &&
+      (typeof data[field] !== 'string' || data[field].length > 300))) {
+    return res.status(400).json({ pesan: 'Data profil tidak valid' });
   }
-
-  db.prepare(`
-    UPDATE users SET jam_antar_default = ?
-    WHERE id = ?
-  `).run(data.jamAntarDefault || '16:00', user.id);
-
-  res.json({
-    pesan: 'Jam pengantaran default berhasil disimpan',
-    user: userKeJson(cariUserById(user.id)),
-  });
+  if (!pinValid(data.pinLokasiMaps) ||
+      (data.noHp && !/^62\d{9,12}$/.test(data.noHp))) {
+    return res.status(400).json({ pesan: 'Nomor HP atau pin lokasi tidak valid' });
+  }
+  db.prepare(`UPDATE users SET no_hp = ?, alamat = ?, lokasi = ?, pin_lokasi_maps = ?,
+    provinsi = ?, kota = ?, kecamatan = ?, desa = ?, jam_antar_default = ? WHERE id = ?`)
+    .run(data.noHp ?? req.user.no_hp, data.alamat ?? req.user.alamat,
+      data.lokasi ?? req.user.lokasi, data.pinLokasiMaps ?? req.user.pin_lokasi_maps,
+      data.provinsi ?? req.user.provinsi, data.kota ?? req.user.kota,
+      data.kecamatan ?? req.user.kecamatan, data.desa ?? req.user.desa,
+      jam, req.user.id);
+  res.json({ user: userKeJson(cariUserById(req.user.id)) });
 });
 
-app.get('/api/auth/users', (req, res) => {
-  const users = db.prepare(`
-    SELECT * FROM users ORDER BY id ASC
-  `).all();
-
-  res.json(users.map(userKeJson));
+app.post('/api/auth/logout', auth.wajibLogin, (req, res) => {
+  db.prepare('DELETE FROM sesi WHERE token_hash = ?').run(auth.hash(req.get('authorization').slice(7)));
+  res.json({ berhasil: true });
 });
 
 app.get('/api/laundry', (req, res) => {
@@ -550,30 +556,13 @@ app.get('/api/laundry/:id', (req, res) => {
   res.json(laundryKeJson(laundry));
 });
 
+app.use('/api/pesanan', auth.wajibLogin);
+app.use('/api/kapasitas', auth.wajibLogin);
+
 app.get('/api/pesanan/riwayat', (req, res) => {
-  const userId = req.query.userId;
-  let daftar;
-
-  if (userId !== undefined) {
-    const id = Number(userId);
-
-    if (!Number.isSafeInteger(id) || id <= 0) {
-      return res.status(400).json({
-        pesan: 'User ID tidak valid',
-      });
-    }
-
-    daftar = db.prepare(`
-      SELECT * FROM pesanan
-      WHERE user_id = ?
-      ORDER BY id DESC
-    `).all(id);
-  } else {
-    daftar = db.prepare(`
-      SELECT * FROM pesanan
-      ORDER BY id DESC
-    `).all();
-  }
+  const daftar = req.user.role === 'merchant'
+    ? db.prepare('SELECT * FROM pesanan ORDER BY id DESC').all()
+    : db.prepare('SELECT * FROM pesanan WHERE user_id = ? ORDER BY id DESC').all(req.user.id);
 
   res.json(daftar.map(keJson));
 });
@@ -587,6 +576,10 @@ app.get('/api/pesanan/:id/riwayat', (req, res) => {
     });
   }
 
+  if (req.user.role !== 'merchant' && pesanan.user_id !== req.user.id) {
+    return res.status(403).json({ pesan: 'Akses tidak diizinkan' });
+  }
+
   const riwayat = db.prepare(`
     SELECT * FROM riwayat_status_pesanan
     WHERE pesanan_id = ?
@@ -597,29 +590,9 @@ app.get('/api/pesanan/:id/riwayat', (req, res) => {
 });
 
 app.get('/api/pesanan', (req, res) => {
-  const userId = req.query.userId;
-  let daftar;
-
-  if (userId !== undefined) {
-    const id = Number(userId);
-
-    if (!Number.isSafeInteger(id) || id <= 0) {
-      return res.status(400).json({
-        pesan: 'User ID tidak valid',
-      });
-    }
-
-    daftar = db.prepare(`
-      SELECT * FROM pesanan
-      WHERE user_id = ?
-      ORDER BY id DESC
-    `).all(id);
-  } else {
-    daftar = db.prepare(`
-      SELECT * FROM pesanan
-      ORDER BY id DESC
-    `).all();
-  }
+  const daftar = req.user.role === 'merchant'
+    ? db.prepare('SELECT * FROM pesanan ORDER BY id DESC').all()
+    : db.prepare('SELECT * FROM pesanan WHERE user_id = ? ORDER BY id DESC').all(req.user.id);
 
   res.json(daftar.map(keJson));
 });
@@ -633,10 +606,14 @@ app.get('/api/pesanan/:id', (req, res) => {
     });
   }
 
+  if (req.user.role !== 'merchant' && pesanan.user_id !== req.user.id) {
+    return res.status(403).json({ pesan: 'Akses tidak diizinkan' });
+  }
+
   res.json(keJson(pesanan));
 });
 
-app.post('/api/pesanan', (req, res) => {
+app.post('/api/pesanan', auth.wajibRole('user'), (req, res) => {
   const data = req.body || {};
   const kesalahan = cekDataPesanan(data);
 
@@ -646,18 +623,7 @@ app.post('/api/pesanan', (req, res) => {
     });
   }
 
-  const userId = data.userId == null
-      ? null
-      : Number(data.userId);
-
-  if (
-    userId != null &&
-    (!Number.isSafeInteger(userId) || !cariUserById(userId))
-  ) {
-    return res.status(400).json({
-      pesan: 'Pengguna tidak ditemukan',
-    });
-  }
+  const userId = req.user.id;
 
   const hargaPerKg = Number(data.layanan.hargaPerKg);
   const beratKg = Number(data.beratKg);
@@ -831,6 +797,13 @@ app.post('/api/pesanan', (req, res) => {
       keteranganAwal
     );
 
+    notifikasi.untukSemuaMitra('Pesanan Baru Masuk',
+      `Pesanan #${pesananId} dari ${data.namaPelanggan} menunggu konfirmasi.`,
+      'pesananBaru', pesananId);
+    notifikasi.buat(userId, 'Pesanan Terkirim',
+      `Pesanan #${pesananId} berhasil dikirim dan menunggu konfirmasi mitra.`,
+      'konfirmasi', pesananId);
+
     db.exec('COMMIT');
 
     const tersimpan = cariPesanan(pesananId);
@@ -855,7 +828,7 @@ app.post('/api/pesanan', (req, res) => {
   }
 });
 
-app.patch('/api/pesanan/:id/status', (req, res) => {
+app.patch('/api/pesanan/:id/status', auth.wajibRole('merchant'), (req, res) => {
   const pesanan = cariPesanan(req.params.id);
 
   if (!pesanan) {
@@ -907,6 +880,17 @@ app.patch('/api/pesanan/:id/status', (req, res) => {
 
     catatRiwayat(pesanan.id, status, catatan);
 
+    const label = {
+      diterima: 'Dikonfirmasi Mitra', dijemput: 'Dijemput',
+      sedangDikerjakan: 'Sedang Dikerjakan', siapDiantar: 'Siap Diantar',
+      selesai: 'Selesai', ditolak: 'Ditolak', dibatalkan: 'Dibatalkan',
+    }[status];
+    notifikasi.buat(pesanan.user_id, `Pesanan #${pesanan.id} ${label}`,
+      status === 'ditolak' ? `Pesanan ditolak: ${alasanTolak}` :
+        `Status pesanan #${pesanan.id} berubah menjadi ${label}.`,
+      status === 'ditolak' ? 'ditolak' : status === 'diterima' ? 'konfirmasi' : 'perubahanStatus',
+      pesanan.id);
+
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -916,7 +900,7 @@ app.patch('/api/pesanan/:id/status', (req, res) => {
   res.json(keJson(cariPesanan(pesanan.id)));
 });
 
-app.patch('/api/pesanan/:id/berat-akhir', (req, res) => {
+app.patch('/api/pesanan/:id/berat-akhir', auth.wajibRole('merchant'), (req, res) => {
   const pesanan = cariPesanan(req.params.id);
 
   if (!pesanan) {
@@ -957,6 +941,10 @@ app.patch('/api/pesanan/:id/berat-akhir', (req, res) => {
       `Cucian ditimbang ${beratAkhirKg} kg. Harga akhir ${rupiah(totalHarga)}`
     );
 
+    notifikasi.buat(pesanan.user_id, `Harga Akhir Pesanan #${pesanan.id}`,
+      `Cucian ditimbang ${beratAkhirKg} kg. Harga akhir ${rupiah(totalHarga)}.`,
+      'konfirmasi', pesanan.id);
+
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -987,7 +975,7 @@ app.get('/api/kapasitas', (req, res) => {
   );
 });
 
-app.patch('/api/kapasitas', (req, res) => {
+app.patch('/api/kapasitas', auth.wajibRole('merchant'), (req, res) => {
   const kapasitas = Number(req.body?.kapasitasHarianKg);
 
   if (!Number.isFinite(kapasitas) || kapasitas < 0) {

@@ -359,7 +359,7 @@ class StatusTrackingCard extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           Text(
-            'Laundry Lauza · Pesanan #${pesanan.id}',
+            'Pesanan #${pesanan.id}',
             style: AppFonts.body(size: 12, color: AppColors.teksAbu),
           ),
           const SizedBox(height: 12),
@@ -439,7 +439,7 @@ class StatusTrackingCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Laundry Lauza',
+                      'Mitra laundry',
                       style: AppFonts.body(weight: FontWeight.w700, size: 14),
                     ),
                     Text(

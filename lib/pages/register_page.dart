@@ -22,7 +22,8 @@ class _RegisterPageState extends State<RegisterPage> {
   final phoneC = TextEditingController();
   final lokasiC = TextEditingController();
   final alamatC = TextEditingController();
-  final pinC = TextEditingController(text: '-6.9730, 107.6300');
+  final pinC = TextEditingController();
+  final merchantCodeC = TextEditingController();
 
   final nameFocus = FocusNode();
   final emailFocus = FocusNode();
@@ -58,8 +59,8 @@ class _RegisterPageState extends State<RegisterPage> {
   bool _obscureConfirmPassword = true;
   bool _isRegistering = false;
 
-  static const String _role = 'user';
-  String _pinLabel = 'Telkom University / Dayeuhkolot (Default)';
+  String _role = 'user';
+  String _pinLabel = 'Belum dipilih';
 
   @override
   void initState() {
@@ -77,6 +78,7 @@ class _RegisterPageState extends State<RegisterPage> {
     lokasiC.dispose();
     alamatC.dispose();
     pinC.dispose();
+    merchantCodeC.dispose();
 
     nameFocus.dispose();
     emailFocus.dispose();
@@ -91,7 +93,14 @@ class _RegisterPageState extends State<RegisterPage> {
   // 1. Muat Provinsi
   Future<void> _loadProvinces() async {
     setState(() => _loadingProvinces = true);
-    final items = await WilayahService.getProvinces();
+    final items = await WilayahService.getProvinces().catchError((_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Data wilayah gagal dimuat. Coba lagi.')),
+        );
+      }
+      return <WilayahItem>[];
+    });
     if (mounted) {
       setState(() {
         _provinces = items;
@@ -114,7 +123,14 @@ class _RegisterPageState extends State<RegisterPage> {
       _loadingRegencies = true;
     });
 
-    final regencies = await WilayahService.getRegencies(province.id);
+    final regencies = await WilayahService.getRegencies(province.id).catchError((_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Data wilayah gagal dimuat. Coba lagi.')),
+        );
+      }
+      return <WilayahItem>[];
+    });
     if (mounted) {
       setState(() {
         _regencies = regencies;
@@ -136,7 +152,14 @@ class _RegisterPageState extends State<RegisterPage> {
       _loadingDistricts = true;
     });
 
-    final districts = await WilayahService.getDistricts(regency.id);
+    final districts = await WilayahService.getDistricts(regency.id).catchError((_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Data wilayah gagal dimuat. Coba lagi.')),
+        );
+      }
+      return <WilayahItem>[];
+    });
     if (mounted) {
       setState(() {
         _districts = districts;
@@ -156,7 +179,14 @@ class _RegisterPageState extends State<RegisterPage> {
       _loadingVillages = true;
     });
 
-    final villages = await WilayahService.getVillages(district.id);
+    final villages = await WilayahService.getVillages(district.id).catchError((_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Data wilayah gagal dimuat. Coba lagi.')),
+        );
+      }
+      return <WilayahItem>[];
+    });
     if (mounted) {
       setState(() {
         _villages = villages;
@@ -190,9 +220,7 @@ class _RegisterPageState extends State<RegisterPage> {
   Future<void> _bukaPetaPin() async {
     final result = await MapPinPickerDialog.show(
       context,
-      initialCoordinates: pinC.text.trim().isNotEmpty
-          ? pinC.text.trim()
-          : '-6.9730, 107.6300',
+      initialCoordinates: pinC.text.trim(),
     );
 
     if (result != null) {
@@ -401,7 +429,14 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    final pinFinal = pin.isNotEmpty ? pin : '-6.9730, 107.6300';
+    if (pin.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih pin lokasi di peta terlebih dahulu')),
+      );
+      return;
+    }
+
+    final pinFinal = pin;
     final lokasiRingkas = lokasiC.text.trim().isNotEmpty
         ? lokasiC.text.trim()
         : '${_selectedVillage!.formattedName}, ${_selectedDistrict!.formattedName}, ${_selectedRegency!.formattedName}, ${_selectedProvince!.formattedName}';
@@ -413,6 +448,7 @@ class _RegisterPageState extends State<RegisterPage> {
       email,
       pass,
       _role,
+      merchantCode: _role == 'merchant' ? merchantCodeC.text.trim() : null,
       noHp: phone,
       alamat: alamat,
       lokasi: lokasiRingkas,
@@ -535,6 +571,22 @@ class _RegisterPageState extends State<RegisterPage> {
                       style: AppFonts.heading(size: 14, color: AppColors.primary),
                     ),
                     const SizedBox(height: 12),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'user', label: Text('Pelanggan')),
+                        ButtonSegment(value: 'merchant', label: Text('Mitra')),
+                      ],
+                      selected: {_role},
+                      onSelectionChanged: (nilai) => setState(() => _role = nilai.first),
+                    ),
+                    const SizedBox(height: 12),
+                    if (_role == 'merchant') ...[
+                      TextField(
+                        controller: merchantCodeC,
+                        decoration: const InputDecoration(labelText: 'Kode pendaftaran mitra'),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextField(
                       controller: nameC,
                       focusNode: nameFocus,
@@ -976,7 +1028,7 @@ class _RegisterPageState extends State<RegisterPage> {
                       style: AppFonts.body(size: 13),
                       decoration: _inputDecoration(
                         labelText: 'Koordinat Pin Maps (Lat, Long)',
-                        hintText: '-6.9730, 107.6300',
+                        hintText: 'Pilih titik di peta',
                         prefixIcon: const Icon(Icons.my_location, size: 18),
                         suffixIcon: IconButton(
                           icon: const Icon(Icons.open_in_new, size: 18),

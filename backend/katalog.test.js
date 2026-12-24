@@ -1,4 +1,4 @@
-﻿const test = require('node:test');
+const test = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 
@@ -7,6 +7,11 @@ const app = require('./server');
 const db = require('./database');
 
 test('Katalog dan detail membaca data mitra dari SQLite', async t => {
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM laundry').get().n, 0);
+  db.prepare('INSERT INTO laundry (id, nama, lokasi, jam_operasional) VALUES (1, ?, ?, ?)')
+    .run('Laundry Uji', 'Bandung', '08.00 - 20.00');
+  db.prepare('INSERT INTO layanan_laundry (id, laundry_id, nama, harga_per_kg, estimasi) VALUES (1, 1, ?, 7000, ?)')
+    .run('Cuci Kiloan', '2 hari');
   const server = app.listen(0, '127.0.0.1');
   t.after(() => { server.close(); db.close(); });
   await once(server, 'listening');

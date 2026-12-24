@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../controllers/auth_controller.dart';
 import '../controllers/pesanan_controller.dart';
-import '../data/dummy_pesanan.dart';
+import '../data/opsi_pesanan.dart';
 import '../models/pesanan.dart';
 import '../models/laundry.dart';
 import '../theme/app_colors.dart';
@@ -49,7 +49,7 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
   String? jamJemput;
   TimeOfDay jamAntar = jamAntarDefault;
 
-  double jarakKm = jarakDummy;
+  double jarakKm = 0;
   bool jarakDariPin = false;
 
   Timer? _timerKapasitas;
@@ -86,7 +86,7 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
 
   String get alamatPelanggan {
     final alamat = AuthController.instance.currentUser?.alamat ?? '';
-    return alamat.isEmpty ? alamatDummy : alamat;
+    return alamat;
   }
 
   void _inisialisasiJamAntar() {
@@ -227,6 +227,10 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
   }
 
   String? pesanKurang() {
+    if (namaPelanggan.isEmpty || alamatPelanggan.isEmpty || !jarakDariPin) {
+      return 'Lengkapi alamat dan pin lokasi di profil terlebih dahulu';
+    }
+
     if (layananDipilih == null) {
       return 'Pilih layanan terlebih dahulu';
     }
@@ -278,7 +282,7 @@ class _BuatPesananPageState extends State<BuatPesananPage> {
 
   String get namaPelanggan {
     final nama = AuthController.instance.currentUser?.name ?? '';
-    return nama.isEmpty ? namaPelangganDummy : nama;
+    return nama;
   }
 
   void lihatRingkasan() {

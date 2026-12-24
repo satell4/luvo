@@ -8,6 +8,7 @@ enum TipeNotifikasi {
 
 class ItemNotifikasi {
   final String id;
+  final int? userId;
   final String judul;
   final String pesan;
   final DateTime waktu;
@@ -17,6 +18,7 @@ class ItemNotifikasi {
 
   ItemNotifikasi({
     required this.id,
+    this.userId,
     required this.judul,
     required this.pesan,
     required this.waktu,
@@ -27,6 +29,7 @@ class ItemNotifikasi {
 
   Map<String, dynamic> toJson() => {
     'id': id,
+    'userId': userId,
     'judul': judul,
     'pesan': pesan,
     'waktu': waktu.toIso8601String(),
@@ -37,6 +40,9 @@ class ItemNotifikasi {
 
   factory ItemNotifikasi.fromJson(Map<String, dynamic> json) => ItemNotifikasi(
     id: json['id']?.toString() ?? '',
+    userId: json['userId'] is int
+        ? json['userId'] as int
+        : int.tryParse(json['userId']?.toString() ?? ''),
     judul: json['judul']?.toString() ?? '',
     pesan: json['pesan']?.toString() ?? '',
     waktu: json['waktu'] != null

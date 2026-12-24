@@ -2,7 +2,6 @@ class UserModel {
   final int? id;
   final String name;
   final String email;
-  final String password;
   final String role;
   final String? noHp;
   final String? alamat;
@@ -18,7 +17,6 @@ class UserModel {
     this.id,
     required this.name,
     required this.email,
-    required this.password,
     required this.role,
     this.noHp,
     this.alamat,
@@ -31,25 +29,26 @@ class UserModel {
     this.jamAntarDefault = '16:00',
   });
 
-  factory UserModel.fromJson(Map<String, dynamic> json, {String password = ''}) {
+  factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
       id: json['id'] is int
           ? json['id'] as int
           : int.tryParse(json['id']?.toString() ?? ''),
       name: json['name']?.toString() ?? '',
       email: json['email']?.toString() ?? '',
-      password: json['password']?.toString() ?? password,
       role: json['role']?.toString() ?? 'user',
       noHp: json['noHp']?.toString() ?? json['no_hp']?.toString(),
       alamat: json['alamat']?.toString(),
       lokasi: json['lokasi']?.toString(),
-      pinLokasiMaps: json['pinLokasiMaps']?.toString() ??
+      pinLokasiMaps:
+          json['pinLokasiMaps']?.toString() ??
           json['pin_lokasi_maps']?.toString(),
       provinsi: json['provinsi']?.toString(),
       kota: json['kota']?.toString(),
       kecamatan: json['kecamatan']?.toString(),
       desa: json['desa']?.toString(),
-      jamAntarDefault: json['jamAntarDefault']?.toString() ??
+      jamAntarDefault:
+          json['jamAntarDefault']?.toString() ??
           json['jam_antar_default']?.toString() ??
           '16:00',
     );
@@ -59,7 +58,6 @@ class UserModel {
     int? id,
     String? name,
     String? email,
-    String? password,
     String? role,
     String? noHp,
     String? alamat,
@@ -75,7 +73,6 @@ class UserModel {
       id: id ?? this.id,
       name: name ?? this.name,
       email: email ?? this.email,
-      password: password ?? this.password,
       role: role ?? this.role,
       noHp: noHp ?? this.noHp,
       alamat: alamat ?? this.alamat,
@@ -94,7 +91,6 @@ class UserModel {
       if (id != null) 'id': id,
       'name': name,
       'email': email,
-      'password': password,
       'role': role,
       'noHp': noHp ?? '',
       'alamat': alamat ?? '',

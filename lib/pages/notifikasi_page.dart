@@ -15,6 +15,12 @@ class NotifikasiPage extends StatefulWidget {
 class _NotifikasiPageState extends State<NotifikasiPage> {
   bool hanyaBelumDibaca = false;
 
+  @override
+  void initState() {
+    super.initState();
+    NotifikasiService.instance.muatUlang();
+  }
+
   String _formatWaktuRelatif(DateTime dt) {
     final now = DateTime.now();
     final beda = now.difference(dt);
@@ -93,6 +99,11 @@ class _NotifikasiPageState extends State<NotifikasiPage> {
               style: AppFonts.heading(size: 18, weight: FontWeight.w700),
             ),
             actions: [
+              IconButton(
+                tooltip: 'Muat ulang',
+                onPressed: service.muatUlang,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
               if (belumDibacaCount > 0)
                 TextButton(
                   onPressed: () {
@@ -227,23 +238,7 @@ class _NotifikasiPageState extends State<NotifikasiPage> {
                           final warna = _warnaTipe(item.tipe);
                           final ikon = _ikonTipe(item.tipe);
 
-                          return Dismissible(
-                            key: Key(item.id),
-                            direction: DismissDirection.endToStart,
-                            background: Container(
-                              alignment: Alignment.centerRight,
-                              padding: const EdgeInsets.only(right: 20),
-                              decoration: BoxDecoration(
-                                color: AppColors.merah,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: const Icon(Icons.delete_outline_rounded,
-                                  color: Colors.white, size: 24),
-                            ),
-                            onDismissed: (_) {
-                              service.hapusNotifikasi(item.id);
-                            },
-                            child: InkWell(
+                          return InkWell(
                               borderRadius: BorderRadius.circular(14),
                               onTap: () {
                                 service.tandaiDibaca(item.id);
@@ -373,7 +368,6 @@ class _NotifikasiPageState extends State<NotifikasiPage> {
                                   ],
                                 ),
                               ),
-                            ),
                           );
                         },
                       ),

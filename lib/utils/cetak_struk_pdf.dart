@@ -2,7 +2,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
-import '../data/dummy_pesanan.dart';
+import '../data/opsi_pesanan.dart';
 import '../models/pesanan.dart';
 import 'format_rupiah.dart';
 import 'format_tanggal.dart';

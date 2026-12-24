@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import '../controllers/pesanan_controller.dart';
-import '../data/dummy_pesanan.dart';
+import '../data/opsi_pesanan.dart';
 import '../models/pesanan.dart';
-import '../models/notifikasi.dart';
 import '../services/notifikasi_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_rupiah.dart';
@@ -247,17 +246,7 @@ class _RingkasanPesananPageState extends State<RingkasanPesananPage> {
         return;
       }
 
-      final informasiOverload = hasil.tambahanEstimasiHari > 0
-          ? ' Estimasi penyelesaian bertambah ${hasil.tambahanEstimasiHari} hari.'
-          : '';
-
-      NotifikasiService.instance.tambahNotifikasi(
-        judul: 'Pesanan #${hasil.id} Terkirim',
-        pesan:
-            'Pesanan ${hasil.layanan.nama} berhasil dikirim dan sedang menunggu konfirmasi mitra.$informasiOverload',
-        tipe: TipeNotifikasi.konfirmasi,
-        pesananId: hasil.id,
-      );
+      NotifikasiService.instance.muatUlang();
 
       tampilkanDialogSukses(hasil);
     } catch (galat) {
