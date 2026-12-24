@@ -157,6 +157,7 @@ function keJson(baris) {
       hargaPerKg: baris.harga_per_kg,
     },
     beratKg: baris.berat_kg,
+    beratAkhirKg: baris.berat_akhir_kg,
     catatan: baris.catatan,
     tanggalJemput: baris.tanggal_jemput,
     jamJemput: baris.jam_jemput,
@@ -323,6 +324,10 @@ function cekDataPesanan(data) {
 
   if (!(Number(data.beratKg) > 0)) {
     return 'Berat cucian harus lebih dari 0 kg';
+  }
+
+  if (Number(data.beratKg) > 100) {
+    return 'Berat cucian maksimal 100 kg';
   }
 
   if (!(Number(data.jarakKm) >= 0)) {
@@ -901,6 +906,56 @@ app.patch('/api/pesanan/:id/status', (req, res) => {
         : keterangan || `Status pesanan diperbarui menjadi ${status}`;
 
     catatRiwayat(pesanan.id, status, catatan);
+
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+
+  res.json(keJson(cariPesanan(pesanan.id)));
+});
+
+app.patch('/api/pesanan/:id/berat-akhir', (req, res) => {
+  const pesanan = cariPesanan(req.params.id);
+
+  if (!pesanan) {
+    return res.status(404).json({
+      pesan: 'Pesanan tidak ditemukan',
+    });
+  }
+
+  if (!['diterima', 'dijemput'].includes(pesanan.status)) {
+    return res.status(409).json({
+      pesan: 'Berat akhir hanya bisa diisi setelah pesanan diterima dan sebelum dikerjakan',
+    });
+  }
+
+  const beratAkhirKg = Number(req.body?.beratAkhirKg);
+
+  if (!(beratAkhirKg > 0) || beratAkhirKg > 100) {
+    return res.status(400).json({
+      pesan: 'Berat akhir harus lebih dari 0 dan maksimal 100 kg',
+    });
+  }
+
+  const biayaLayanan = Math.round(pesanan.harga_per_kg * beratAkhirKg);
+  const totalHarga = biayaLayanan + pesanan.biaya_antar_jemput;
+
+  db.exec('BEGIN IMMEDIATE');
+
+  try {
+    db.prepare(`
+      UPDATE pesanan
+      SET berat_akhir_kg = ?, biaya_layanan = ?, total_harga = ?
+      WHERE id = ?
+    `).run(beratAkhirKg, biayaLayanan, totalHarga, pesanan.id);
+
+    catatRiwayat(
+      pesanan.id,
+      pesanan.status,
+      `Cucian ditimbang ${beratAkhirKg} kg. Harga akhir ${rupiah(totalHarga)}`
+    );
 
     db.exec('COMMIT');
   } catch (error) {

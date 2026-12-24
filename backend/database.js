@@ -73,6 +73,7 @@ tambahKolomJikaBelumAda(
   'INTEGER NOT NULL DEFAULT 0'
 );
 tambahKolomJikaBelumAda('users', 'jam_antar_default', "TEXT DEFAULT '16:00'");
+tambahKolomJikaBelumAda('pesanan', 'berat_akhir_kg', 'REAL');
 
 const hitungUser = db.prepare('SELECT COUNT(*) AS total FROM users').get().total;
 
@@ -193,6 +194,10 @@ db.exec(`
   ) VALUES
     (1, 1, 'Cuci Kiloan', 7000, '2 hari'),
     (2, 1, 'Cuci Setrika', 10000, '2 hari');
+
+  UPDATE laundry
+  SET latitude = -6.9578, longitude = 107.6334
+  WHERE id = 1 AND latitude IS NULL;
 
   COMMIT;
 `);
