@@ -53,7 +53,7 @@ const pool = new Pool({
     : { rejectUnauthorized: false },
 });
 
-// Error handling untuk koneksi pool yang idle agar tidak membuat server crash
+
 pool.on('error', (err) => {
   console.error('[PostgreSQL Pool Error]:', err.message);
 });
