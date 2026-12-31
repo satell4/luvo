@@ -1,4 +1,7 @@
+const fs = require('fs');
+const path = require('path');
 const express = require('express');
+const multer = require('multer');
 const db = require('./database');
 
 const PORT = process.env.PORT || 3000;
@@ -27,9 +30,51 @@ const TRANSISI_STATUS = {
   dibatalkan: [],
 };
 
+
+const UPLOAD_DIR = path.join(__dirname, 'uploads');
+if (!fs.existsSync(UPLOAD_DIR)) {
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+}
+
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, UPLOAD_DIR);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
+    const safeExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext) ? ext : '.jpg';
+    cb(null, `pesanan-${req.params.id}-${Date.now()}${safeExt}`);
+  },
+});
+
+const uploadFoto = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 }, 
+  fileFilter: (req, file, cb) => {
+    const allowedMime = [
+      'image/jpeg',
+      'image/jpg',
+      'image/png',
+      'image/webp',
+      'application/octet-stream',
+    ];
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const allowedExt = ['.jpg', '.jpeg', '.png', '.webp'];
+
+    if (!allowedMime.includes(file.mimetype) || !allowedExt.includes(ext)) {
+      const err = new Error('Format file harus berupa gambar (JPG, PNG, atau WEBP)');
+      err.statusCode = 400;
+      return cb(err);
+    }
+    cb(null, true);
+  },
+});
+
 const app = express();
 
 app.use(express.json());
+app.use('/uploads', express.static(UPLOAD_DIR));
 
 app.use((req, res, next) => {
   const mulai = Date.now();
@@ -55,6 +100,10 @@ app.use((req, res, next) => {
   next();
 });
 
+
+const asyncHandler = (fn) => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
+
 function tanggalHariIniJakarta() {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Jakarta',
@@ -71,8 +120,10 @@ function tanggalValid(tanggal) {
 
   const hasil = new Date(`${tanggal}T00:00:00.000Z`);
 
-  return !Number.isNaN(hasil.getTime()) &&
-      hasil.toISOString().slice(0, 10) === tanggal;
+  return (
+    !Number.isNaN(hasil.getTime()) &&
+    hasil.toISOString().slice(0, 10) === tanggal
+  );
 }
 
 function tambahHari(tanggal, jumlahHari) {
@@ -89,9 +140,8 @@ function tambahHari(tanggal, jumlahHari) {
 
 function hariEstimasi(teks) {
   const angka = String(teks || '').match(/\d+/g);
-  const hasil = angka && angka.length > 0
-      ? Number(angka[angka.length - 1])
-      : 2;
+  const hasil =
+    angka && angka.length > 0 ? Number(angka[angka.length - 1]) : 2;
 
   return Number.isFinite(hasil) && hasil > 0 ? hasil : 2;
 }
@@ -100,22 +150,29 @@ function rupiah(angka) {
   return 'Rp' + Number(angka).toLocaleString('id-ID');
 }
 
-function cariPesanan(id) {
-  return db.prepare(
-    'SELECT * FROM pesanan WHERE id = ?'
-  ).get(id);
+function parsePositiveId(rawId) {
+  if (!/^[1-9]\d*$/.test(String(rawId || ''))) return null;
+  const parsed = Number(rawId);
+  return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
-function cariUserById(id) {
-  return db.prepare(
-    'SELECT * FROM users WHERE id = ?'
-  ).get(id);
+async function cariPesanan(id) {
+  const parsedId = parsePositiveId(id);
+  if (!parsedId) return null;
+  const { rows } = await db.query('SELECT * FROM pesanan WHERE id = $1', [parsedId]);
+  return rows[0] || null;
 }
 
-function cariUserByEmail(email) {
-  return db.prepare(
-    'SELECT * FROM users WHERE email = ?'
-  ).get(email);
+async function cariUserById(id) {
+  const parsedId = parsePositiveId(id);
+  if (!parsedId) return null;
+  const { rows } = await db.query('SELECT * FROM users WHERE id = $1', [parsedId]);
+  return rows[0] || null;
+}
+
+async function cariUserByEmail(email) {
+  const { rows } = await db.query('SELECT * FROM users WHERE email = $1', [email]);
+  return rows[0] || null;
 }
 
 function userKeJson(baris) {
@@ -140,9 +197,7 @@ function userKeJson(baris) {
 }
 
 function keJson(baris) {
-  const tambahanHari = Number(
-    baris.tambahan_estimasi_hari || 0
-  );
+  const tambahanHari = Number(baris.tambahan_estimasi_hari || 0);
 
   return {
     id: baris.id,
@@ -170,8 +225,10 @@ function keJson(baris) {
     dibuatPada: baris.dibuat_pada,
     estimasiSelesai: baris.estimasi_selesai || '',
     tambahanEstimasiHari: tambahanHari,
+    fotoDokumentasiUrl: baris.foto_dokumentasi_url || '',
     overload: tambahanHari > 0,
-    pesanOverload: tambahanHari > 0
+    pesanOverload:
+      tambahanHari > 0
         ? `Estimasi penyelesaian bertambah ${tambahanHari} hari karena kapasitas laundry.`
         : '',
   };
@@ -187,58 +244,55 @@ function statusKeJson(baris) {
   };
 }
 
-function catatRiwayat(pesananId, status, keterangan = '') {
-  db.prepare(`
-    INSERT INTO riwayat_status_pesanan (
+async function catatRiwayat(client, pesananId, status, keterangan = '') {
+  await client.query(
+    `INSERT INTO riwayat_status_pesanan (
       pesanan_id,
       status,
       keterangan,
       dibuat_pada
-    ) VALUES (?, ?, ?, ?)
-  `).run(
-    pesananId,
-    status,
-    keterangan,
-    new Date().toISOString()
+    ) VALUES ($1, $2, $3, $4)`,
+    [pesananId, status, keterangan, new Date().toISOString()]
   );
 }
 
-function ambilRingkasanKapasitas(tanggal, beratTambahan = 0) {
-  const pengaturan = db.prepare(`
+async function ambilRingkasanKapasitas(tanggal, beratTambahan = 0, client = db) {
+  const { rows: pengaturanRows } = await client.query(`
     SELECT kapasitas_harian_kg
     FROM pengaturan_kapasitas
     WHERE id = 1
-  `).get();
+  `);
 
-  const pemakaian = db.prepare(`
-    SELECT COALESCE(SUM(berat_kg), 0) AS total
-    FROM pesanan
-    WHERE tanggal_jemput = ?
-    AND status NOT IN ('ditolak', 'dibatalkan')
-  `).get(tanggal);
+  const { rows: pemakaianRows } = await client.query(
+    `SELECT COALESCE(SUM(berat_kg), 0) AS total
+     FROM pesanan
+     WHERE tanggal_jemput = $1
+     AND status NOT IN ('ditolak', 'dibatalkan')`,
+    [tanggal]
+  );
 
-  const kapasitas = pengaturan?.kapasitas_harian_kg == null
+  const pengaturan = pengaturanRows[0];
+  const pemakaian = pemakaianRows[0];
+
+  const kapasitas =
+    pengaturan?.kapasitas_harian_kg == null
       ? null
       : Number(pengaturan.kapasitas_harian_kg);
 
-  const terpakai = Number(pemakaian.total || 0);
+  const terpakai = Number(pemakaian?.total || 0);
   const tambahan = Math.max(0, Number(beratTambahan) || 0);
   const proyeksi = terpakai + tambahan;
 
-  const sisa = kapasitas == null
-      ? null
-      : Math.max(0, kapasitas - terpakai);
+  const sisa = kapasitas == null ? null : Math.max(0, kapasitas - terpakai);
 
   const slotTersedia = kapasitas == null || terpakai < kapasitas;
   const overload = kapasitas != null && proyeksi > kapasitas;
 
-  const kelebihan = kapasitas == null
-      ? 0
-      : Math.max(0, proyeksi - kapasitas);
+  const kelebihan =
+    kapasitas == null ? 0 : Math.max(0, proyeksi - kapasitas);
 
-  const tambahanHari = kapasitas != null &&
-      kapasitas > 0 &&
-      overload
+  const tambahanHari =
+    kapasitas != null && kapasitas > 0 && overload
       ? Math.ceil(kelebihan / kapasitas)
       : 0;
 
@@ -255,13 +309,10 @@ function ambilRingkasanKapasitas(tanggal, beratTambahan = 0) {
   };
 }
 
-function cariTanggalAlternatif(tanggalMulai, beratKg) {
+async function cariTanggalAlternatif(tanggalMulai, beratKg, client = db) {
   for (let i = 1; i <= BATAS_PENCARIAN_TANGGAL; i++) {
     const tanggal = tambahHari(tanggalMulai, i);
-    const kapasitas = ambilRingkasanKapasitas(
-      tanggal,
-      beratKg
-    );
+    const kapasitas = await ambilRingkasanKapasitas(tanggal, beratKg, client);
 
     if (kapasitas.slotTersedia && !kapasitas.overload) {
       return tanggal;
@@ -271,11 +322,8 @@ function cariTanggalAlternatif(tanggalMulai, beratKg) {
   return null;
 }
 
-function buatInformasiOverload(data, kapasitas) {
-  const estimasiDasar = hariEstimasi(
-    data.layanan.estimasi
-  );
-
+async function buatInformasiOverload(data, kapasitas, client = db) {
+  const estimasiDasar = hariEstimasi(data.layanan.estimasi);
   const estimasiTambahHari = kapasitas.tambahanEstimasiHari;
 
   const estimasiSelesai = tambahHari(
@@ -283,17 +331,19 @@ function buatInformasiOverload(data, kapasitas) {
     estimasiDasar + estimasiTambahHari
   );
 
-  const tanggalAlternatif = cariTanggalAlternatif(
+  const tanggalAlternatif = await cariTanggalAlternatif(
     kapasitas.tanggal,
-    Number(data.beratKg)
+    Number(data.beratKg),
+    client
   );
 
   const estimasiTanggalAlternatif = tanggalAlternatif
-      ? tambahHari(tanggalAlternatif, estimasiDasar)
-      : null;
+    ? tambahHari(tanggalAlternatif, estimasiDasar)
+    : null;
 
   return {
-    pesan: 'Kapasitas harian akan terlampaui. Silakan pilih penyesuaian yang tersedia.',
+    pesan:
+      'Kapasitas harian akan terlampaui. Silakan pilih penyesuaian yang tersedia.',
     perluPersetujuan: true,
     kapasitas,
     opsiPenyesuaian: {
@@ -302,11 +352,11 @@ function buatInformasiOverload(data, kapasitas) {
         estimasiSelesai,
       },
       geserJadwal: tanggalAlternatif
-          ? {
-              tanggalJemput: tanggalAlternatif,
-              estimasiSelesai: estimasiTanggalAlternatif,
-            }
-          : null,
+        ? {
+            tanggalJemput: tanggalAlternatif,
+            estimasiSelesai: estimasiTanggalAlternatif,
+          }
+        : null,
     },
   };
 }
@@ -345,13 +395,28 @@ function cekDataPesanan(data) {
   return null;
 }
 
-function laundryKeJson(laundry) {
-  const layanan = db.prepare(`
-    SELECT nama, harga_per_kg, estimasi
-    FROM layanan_laundry
-    WHERE laundry_id = ?
-    ORDER BY id
-  `).all(laundry.id);
+async function laundryKeJson(laundry) {
+  let layanan = [];
+
+  if (db.isPostgres) {
+    const { rows } = await db.query(
+      `SELECT nama, harga_per_kg, estimasi
+       FROM layanan_laundry
+       WHERE laundry_id = $1
+       ORDER BY id`,
+      [laundry.id]
+    );
+    layanan = rows;
+  } else {
+    layanan = db
+      .prepare(
+        `SELECT nama, harga_per_kg, estimasi
+         FROM layanan_laundry
+         WHERE laundry_id = ?
+         ORDER BY id`
+      )
+      .all(laundry.id);
+  }
 
   return {
     ...laundry,
@@ -366,650 +431,767 @@ function laundryKeJson(laundry) {
 app.get('/', (req, res) => {
   res.json({
     pesan: 'Luvo API berjalan',
+    database: db.NAMA_FILE,
     waktu: new Date().toISOString(),
   });
 });
 
-app.post('/api/auth/register', (req, res) => {
-  const data = req.body || {};
-  const name = (data.name || '').trim();
-  const email = (data.email || '').trim().toLowerCase();
-  const password = data.password || '';
-  const role = (data.role || 'user').trim();
 
-  if (!name || !email || !password) {
-    return res.status(400).json({
-      pesan: 'Nama, email, dan password wajib diisi',
-    });
-  }
 
-  if (!email.includes('@')) {
-    return res.status(400).json({
-      pesan: 'Format email tidak valid',
-    });
-  }
+app.post(
+  '/api/auth/register',
+  asyncHandler(async (req, res) => {
+    const data = req.body || {};
+    const name = (data.name || '').trim();
+    const email = (data.email || '').trim().toLowerCase();
+    const password = data.password || '';
+    const role = (data.role || 'user').trim();
 
-  if (!['user', 'merchant'].includes(role)) {
-    return res.status(400).json({
-      pesan: 'Role pengguna tidak valid',
-    });
-  }
-
-  if (cariUserByEmail(email)) {
-    return res.status(409).json({
-      pesan: 'Email sudah terdaftar',
-    });
-  }
-
-  const hasil = db.prepare(`
-    INSERT INTO users (
-      name, email, password, role, no_hp, alamat, lokasi,
-      pin_lokasi_maps, provinsi, kota, kecamatan, desa,
-      jam_antar_default, dibuat_pada
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    name,
-    email,
-    password,
-    role,
-    data.noHp || '',
-    data.alamat || '',
-    data.lokasi || '',
-    data.pinLokasiMaps || '',
-    data.provinsi || '',
-    data.kota || '',
-    data.kecamatan || '',
-    data.desa || '',
-    data.jamAntarDefault || '16:00',
-    new Date().toISOString()
-  );
-
-  res.status(201).json({
-    pesan: 'Registrasi berhasil',
-    user: userKeJson(cariUserById(hasil.lastInsertRowid)),
-  });
-});
-
-app.post('/api/auth/login', (req, res) => {
-  const email = (req.body?.email || '').trim().toLowerCase();
-  const password = req.body?.password || '';
-
-  if (!email || !password) {
-    return res.status(400).json({
-      pesan: 'Email dan password wajib diisi',
-    });
-  }
-
-  const user = db.prepare(`
-    SELECT * FROM users
-    WHERE email = ? AND password = ?
-  `).get(email, password);
-
-  if (!user) {
-    return res.status(401).json({
-      pesan: 'Email atau password salah',
-    });
-  }
-
-  res.json({
-    pesan: 'Login berhasil',
-    user: userKeJson(user),
-  });
-});
-
-app.get('/api/auth/me/:id', (req, res) => {
-  const user = cariUserById(req.params.id);
-
-  if (!user) {
-    return res.status(404).json({
-      pesan: 'Pengguna tidak ditemukan',
-    });
-  }
-
-  res.json(userKeJson(user));
-});
-
-app.patch('/api/auth/me/:id/jam-antar', (req, res) => {
-  const user = cariUserById(req.params.id);
-  const jam = req.body?.jamAntarDefault || '16:00';
-
-  if (!user) {
-    return res.status(404).json({
-      pesan: 'Pengguna tidak ditemukan',
-    });
-  }
-
-  db.prepare(`
-    UPDATE users SET jam_antar_default = ?
-    WHERE id = ?
-  `).run(jam, user.id);
-
-  res.json({
-    pesan: 'Jam pengantaran default berhasil disimpan',
-    user: userKeJson(cariUserById(user.id)),
-  });
-});
-
-app.patch('/api/auth/jam-antar', (req, res) => {
-  const data = req.body || {};
-  let user = null;
-
-  if (data.id) {
-    user = cariUserById(data.id);
-  } else if (data.email) {
-    user = cariUserByEmail(data.email.trim().toLowerCase());
-  }
-
-  if (!user) {
-    return res.status(404).json({
-      pesan: 'Pengguna tidak ditemukan',
-    });
-  }
-
-  db.prepare(`
-    UPDATE users SET jam_antar_default = ?
-    WHERE id = ?
-  `).run(data.jamAntarDefault || '16:00', user.id);
-
-  res.json({
-    pesan: 'Jam pengantaran default berhasil disimpan',
-    user: userKeJson(cariUserById(user.id)),
-  });
-});
-
-app.get('/api/auth/users', (req, res) => {
-  const users = db.prepare(`
-    SELECT * FROM users ORDER BY id ASC
-  `).all();
-
-  res.json(users.map(userKeJson));
-});
-
-app.get('/api/laundry', (req, res) => {
-  const daftar = db.prepare(`
-    SELECT * FROM laundry ORDER BY id
-  `).all();
-
-  res.json(daftar.map(laundryKeJson));
-});
-
-app.get('/api/laundry/:id', (req, res) => {
-  if (!/^[1-9]\d*$/.test(req.params.id) || !Number.isSafeInteger(Number(req.params.id))) {
-    return res.status(404).json({ pesan: 'Laundry tidak ditemukan' });
-  }
-  const laundry = db.prepare(`
-    SELECT * FROM laundry WHERE id = ?
-  `).get(req.params.id);
-
-  if (!laundry) {
-    return res.status(404).json({
-      pesan: 'Laundry tidak ditemukan',
-    });
-  }
-
-  res.json(laundryKeJson(laundry));
-});
-
-app.get('/api/pesanan/riwayat', (req, res) => {
-  const userId = req.query.userId;
-  let daftar;
-
-  if (userId !== undefined) {
-    const id = Number(userId);
-
-    if (!Number.isSafeInteger(id) || id <= 0) {
+    if (!name || !email || !password) {
       return res.status(400).json({
-        pesan: 'User ID tidak valid',
+        pesan: 'Nama, email, dan password wajib diisi',
       });
     }
 
-    daftar = db.prepare(`
-      SELECT * FROM pesanan
-      WHERE user_id = ?
-      ORDER BY id DESC
-    `).all(id);
-  } else {
-    daftar = db.prepare(`
-      SELECT * FROM pesanan
-      ORDER BY id DESC
-    `).all();
-  }
-
-  res.json(daftar.map(keJson));
-});
-
-app.get('/api/pesanan/:id/riwayat', (req, res) => {
-  const pesanan = cariPesanan(req.params.id);
-
-  if (!pesanan) {
-    return res.status(404).json({
-      pesan: 'Pesanan tidak ditemukan',
-    });
-  }
-
-  const riwayat = db.prepare(`
-    SELECT * FROM riwayat_status_pesanan
-    WHERE pesanan_id = ?
-    ORDER BY id ASC
-  `).all(pesanan.id);
-
-  res.json(riwayat.map(statusKeJson));
-});
-
-app.get('/api/pesanan', (req, res) => {
-  const userId = req.query.userId;
-  let daftar;
-
-  if (userId !== undefined) {
-    const id = Number(userId);
-
-    if (!Number.isSafeInteger(id) || id <= 0) {
+    if (!email.includes('@')) {
       return res.status(400).json({
-        pesan: 'User ID tidak valid',
+        pesan: 'Format email tidak valid',
       });
     }
 
-    daftar = db.prepare(`
-      SELECT * FROM pesanan
-      WHERE user_id = ?
-      ORDER BY id DESC
-    `).all(id);
-  } else {
-    daftar = db.prepare(`
-      SELECT * FROM pesanan
-      ORDER BY id DESC
-    `).all();
-  }
+    if (!['user', 'merchant'].includes(role)) {
+      return res.status(400).json({
+        pesan: 'Role pengguna tidak valid',
+      });
+    }
 
-  res.json(daftar.map(keJson));
-});
-
-app.get('/api/pesanan/:id', (req, res) => {
-  const pesanan = cariPesanan(req.params.id);
-
-  if (!pesanan) {
-    return res.status(404).json({
-      pesan: 'Pesanan tidak ditemukan',
-    });
-  }
-
-  res.json(keJson(pesanan));
-});
-
-app.post('/api/pesanan', (req, res) => {
-  const data = req.body || {};
-  const kesalahan = cekDataPesanan(data);
-
-  if (kesalahan) {
-    return res.status(400).json({
-      pesan: kesalahan,
-    });
-  }
-
-  const userId = data.userId == null
-      ? null
-      : Number(data.userId);
-
-  if (
-    userId != null &&
-    (!Number.isSafeInteger(userId) || !cariUserById(userId))
-  ) {
-    return res.status(400).json({
-      pesan: 'Pengguna tidak ditemukan',
-    });
-  }
-
-  const hargaPerKg = Number(data.layanan.hargaPerKg);
-  const beratKg = Number(data.beratKg);
-  const jarakKm = Number(data.jarakKm);
-
-  const biayaLayanan = Math.round(hargaPerKg * beratKg);
-  const biayaAntarJemput = Math.round(
-    TARIF_ANTAR_JEMPUT_PER_KM * jarakKm
-  );
-
-  const setujuOverload = data.setujuOverload === true;
-  const pilihanOverload = data.pilihanOverload || 'tambahEstimasi';
-
-  if (!['tambahEstimasi', 'geserJadwal'].includes(pilihanOverload)) {
-    return res.status(400).json({
-      pesan: 'Pilihan penyesuaian overload tidak valid',
-    });
-  }
-
-  db.exec('BEGIN IMMEDIATE');
-
-  try {
-    let tanggalJemputFinal = data.tanggalJemput;
-
-    let kapasitas = ambilRingkasanKapasitas(
-      tanggalJemputFinal,
-      beratKg
-    );
-
-    if (!kapasitas.slotTersedia) {
-      const tanggalAlternatif = cariTanggalAlternatif(
-        tanggalJemputFinal,
-        beratKg
-      );
-
-      db.exec('ROLLBACK');
-
+    if (await cariUserByEmail(email)) {
       return res.status(409).json({
-        pesan: 'Slot penjemputan pada tanggal tersebut sudah penuh.',
-        slotPenuh: true,
-        perluPersetujuan: false,
-        tanggalAlternatif,
-        kapasitas,
+        pesan: 'Email sudah terdaftar',
       });
     }
 
-    if (kapasitas.overload && !setujuOverload) {
-      const informasi = buatInformasiOverload(
-        {
-          ...data,
-          tanggalJemput: tanggalJemputFinal,
-        },
-        kapasitas
+    const { rows } = await db.query(
+      `INSERT INTO users (
+        name, email, password, role, no_hp, alamat, lokasi,
+        pin_lokasi_maps, provinsi, kota, kecamatan, desa,
+        jam_antar_default, dibuat_pada
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      RETURNING *`,
+      [
+        name,
+        email,
+        password,
+        role,
+        data.noHp || '',
+        data.alamat || '',
+        data.lokasi || '',
+        data.pinLokasiMaps || '',
+        data.provinsi || '',
+        data.kota || '',
+        data.kecamatan || '',
+        data.desa || '',
+        data.jamAntarDefault || '16:00',
+        new Date().toISOString(),
+      ]
+    );
+
+    res.status(201).json({
+      pesan: 'Registrasi berhasil',
+      user: userKeJson(rows[0]),
+    });
+  })
+);
+
+app.post(
+  '/api/auth/login',
+  asyncHandler(async (req, res) => {
+    const email = (req.body?.email || '').trim().toLowerCase();
+    const password = req.body?.password || '';
+
+    if (!email || !password) {
+      return res.status(400).json({
+        pesan: 'Email dan password wajib diisi',
+      });
+    }
+
+    const { rows } = await db.query(
+      'SELECT * FROM users WHERE email = $1 AND password = $2',
+      [email, password]
+    );
+    const user = rows[0];
+
+    if (!user) {
+      return res.status(401).json({
+        pesan: 'Email atau password salah',
+      });
+    }
+
+    res.json({
+      pesan: 'Login berhasil',
+      user: userKeJson(user),
+    });
+  })
+);
+
+app.get(
+  '/api/auth/me/:id',
+  asyncHandler(async (req, res) => {
+    const user = await cariUserById(req.params.id);
+
+    if (!user) {
+      return res.status(404).json({
+        pesan: 'Pengguna tidak ditemukan',
+      });
+    }
+
+    res.json(userKeJson(user));
+  })
+);
+
+app.patch(
+  '/api/auth/me/:id/jam-antar',
+  asyncHandler(async (req, res) => {
+    const user = await cariUserById(req.params.id);
+    const jam = req.body?.jamAntarDefault || '16:00';
+
+    if (!user) {
+      return res.status(404).json({
+        pesan: 'Pengguna tidak ditemukan',
+      });
+    }
+
+    const { rows } = await db.query(
+      'UPDATE users SET jam_antar_default = $1 WHERE id = $2 RETURNING *',
+      [jam, user.id]
+    );
+
+    res.json({
+      pesan: 'Jam pengantaran default berhasil disimpan',
+      user: userKeJson(rows[0]),
+    });
+  })
+);
+
+app.patch(
+  '/api/auth/jam-antar',
+  asyncHandler(async (req, res) => {
+    const data = req.body || {};
+    let user = null;
+
+    if (data.id) {
+      user = await cariUserById(data.id);
+    } else if (data.email) {
+      user = await cariUserByEmail(data.email.trim().toLowerCase());
+    }
+
+    if (!user) {
+      return res.status(404).json({
+        pesan: 'Pengguna tidak ditemukan',
+      });
+    }
+
+    const { rows } = await db.query(
+      'UPDATE users SET jam_antar_default = $1 WHERE id = $2 RETURNING *',
+      [data.jamAntarDefault || '16:00', user.id]
+    );
+
+    res.json({
+      pesan: 'Jam pengantaran default berhasil disimpan',
+      user: userKeJson(rows[0]),
+    });
+  })
+);
+
+app.get(
+  '/api/auth/users',
+  asyncHandler(async (req, res) => {
+    const { rows } = await db.query('SELECT * FROM users ORDER BY id ASC');
+    res.json(rows.map(userKeJson));
+  })
+);
+
+
+app.get(
+  '/api/laundry',
+  asyncHandler(async (req, res) => {
+    let daftar = [];
+    if (db.isPostgres) {
+      const { rows } = await db.query('SELECT * FROM laundry ORDER BY id');
+      daftar = rows;
+    } else {
+      daftar = db.prepare('SELECT * FROM laundry ORDER BY id').all();
+    }
+
+    const hasil = await Promise.all(daftar.map(laundryKeJson));
+    res.json(hasil);
+  })
+);
+
+app.get(
+  '/api/laundry/:id',
+  asyncHandler(async (req, res) => {
+    const parsedId = parsePositiveId(req.params.id);
+    if (!parsedId) {
+      return res.status(404).json({ pesan: 'Laundry tidak ditemukan' });
+    }
+
+    let laundry = null;
+    if (db.isPostgres) {
+      const { rows } = await db.query('SELECT * FROM laundry WHERE id = $1', [parsedId]);
+      laundry = rows[0];
+    } else {
+      laundry = db.prepare('SELECT * FROM laundry WHERE id = ?').get(parsedId);
+    }
+
+    if (!laundry) {
+      return res.status(404).json({
+        pesan: 'Laundry tidak ditemukan',
+      });
+    }
+
+    res.json(await laundryKeJson(laundry));
+  })
+);
+
+
+
+app.get(
+  '/api/pesanan/riwayat',
+  asyncHandler(async (req, res) => {
+    const userId = req.query.userId;
+
+    if (userId !== undefined) {
+      const id = Number(userId);
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        return res.status(400).json({ pesan: 'User ID tidak valid' });
+      }
+
+      const { rows } = await db.query(
+        'SELECT * FROM pesanan WHERE user_id = $1 ORDER BY id DESC',
+        [id]
+      );
+      return res.json(rows.map(keJson));
+    }
+
+    const { rows } = await db.query('SELECT * FROM pesanan ORDER BY id DESC');
+    res.json(rows.map(keJson));
+  })
+);
+
+app.get(
+  '/api/pesanan/:id/riwayat',
+  asyncHandler(async (req, res) => {
+    const pesanan = await cariPesanan(req.params.id);
+
+    if (!pesanan) {
+      return res.status(404).json({
+        pesan: 'Pesanan tidak ditemukan',
+      });
+    }
+
+    const { rows } = await db.query(
+      `SELECT * FROM riwayat_status_pesanan
+       WHERE pesanan_id = $1
+       ORDER BY id ASC`,
+      [pesanan.id]
+    );
+
+    res.json(rows.map(statusKeJson));
+  })
+);
+
+app.get(
+  '/api/pesanan',
+  asyncHandler(async (req, res) => {
+    const userId = req.query.userId;
+
+    if (userId !== undefined) {
+      const id = Number(userId);
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        return res.status(400).json({ pesan: 'User ID tidak valid' });
+      }
+
+      const { rows } = await db.query(
+        'SELECT * FROM pesanan WHERE user_id = $1 ORDER BY id DESC',
+        [id]
+      );
+      return res.json(rows.map(keJson));
+    }
+
+    const { rows } = await db.query('SELECT * FROM pesanan ORDER BY id DESC');
+    res.json(rows.map(keJson));
+  })
+);
+
+app.get(
+  '/api/pesanan/:id',
+  asyncHandler(async (req, res) => {
+    const pesanan = await cariPesanan(req.params.id);
+
+    if (!pesanan) {
+      return res.status(404).json({
+        pesan: 'Pesanan tidak ditemukan',
+      });
+    }
+
+    res.json(keJson(pesanan));
+  })
+);
+
+
+app.post(
+  '/api/pesanan/:id/dokumentasi',
+  uploadFoto.single('foto'),
+  asyncHandler(async (req, res) => {
+    const pesanan = await cariPesanan(req.params.id);
+
+    if (!pesanan) {
+      if (req.file && fs.existsSync(req.file.path)) {
+        fs.unlinkSync(req.file.path);
+      }
+      return res.status(404).json({
+        pesan: 'Pesanan tidak ditemukan',
+      });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        pesan: 'File foto dokumentasi wajib diunggah (field: foto)',
+      });
+    }
+
+    const relativeUrl = `/uploads/${req.file.filename}`;
+    const fullUrl = `${req.protocol}://${req.get('host')}${relativeUrl}`;
+
+    const client = await db.getClient();
+    try {
+      await client.query('BEGIN');
+
+      const { rows } = await client.query(
+        `UPDATE pesanan
+         SET foto_dokumentasi_url = $1
+         WHERE id = $2
+         RETURNING *`,
+        [relativeUrl, pesanan.id]
       );
 
-      db.exec('ROLLBACK');
+      await catatRiwayat(
+        client,
+        pesanan.id,
+        pesanan.status,
+        'Foto dokumentasi cucian berhasil diunggah mitra.'
+      );
 
-      return res.status(409).json(informasi);
+      await client.query('COMMIT');
+
+      return res.status(200).json({
+        pesan: 'Foto dokumentasi pesanan berhasil diunggah',
+        fotoUrl: relativeUrl,
+        fullUrl,
+        pesanan: keJson(rows[0]),
+      });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      if (req.file && fs.existsSync(req.file.path)) {
+        fs.unlinkSync(req.file.path);
+      }
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+app.post(
+  '/api/pesanan',
+  asyncHandler(async (req, res) => {
+    const data = req.body || {};
+    const kesalahan = cekDataPesanan(data);
+
+    if (kesalahan) {
+      return res.status(400).json({
+        pesan: kesalahan,
+      });
     }
 
-    let tambahanHari = 0;
-    let estimasiDasar = hariEstimasi(data.layanan.estimasi);
+    const userId = data.userId == null ? null : Number(data.userId);
 
-    if (kapasitas.overload && setujuOverload) {
-      if (pilihanOverload === 'tambahEstimasi') {
-        tambahanHari = kapasitas.tambahanEstimasiHari;
-      }
+    if (userId != null && (!Number.isSafeInteger(userId) || !(await cariUserById(userId)))) {
+      return res.status(400).json({
+        pesan: 'Pengguna tidak ditemukan',
+      });
+    }
 
-      if (pilihanOverload === 'geserJadwal') {
-        const tanggalAlternatif = cariTanggalAlternatif(
+    const hargaPerKg = Number(data.layanan.hargaPerKg);
+    const beratKg = Number(data.beratKg);
+    const jarakKm = Number(data.jarakKm);
+
+    const biayaLayanan = Math.round(hargaPerKg * beratKg);
+    const biayaAntarJemput = Math.round(TARIF_ANTAR_JEMPUT_PER_KM * jarakKm);
+
+    const setujuOverload = data.setujuOverload === true;
+    const pilihanOverload = data.pilihanOverload || 'tambahEstimasi';
+
+    if (!['tambahEstimasi', 'geserJadwal'].includes(pilihanOverload)) {
+      return res.status(400).json({
+        pesan: 'Pilihan penyesuaian overload tidak valid',
+      });
+    }
+
+    const client = await db.getClient();
+
+    try {
+      await client.query('BEGIN');
+
+      let tanggalJemputFinal = data.tanggalJemput;
+      let kapasitas = await ambilRingkasanKapasitas(tanggalJemputFinal, beratKg, client);
+
+      if (!kapasitas.slotTersedia) {
+        const tanggalAlternatif = await cariTanggalAlternatif(
           tanggalJemputFinal,
-          beratKg
+          beratKg,
+          client
         );
 
-        if (!tanggalAlternatif) {
-          db.exec('ROLLBACK');
+        await client.query('ROLLBACK');
 
-          return res.status(409).json({
-            pesan: 'Belum tersedia tanggal alternatif dalam tujuh hari ke depan.',
-            slotPenuh: true,
-            tanggalAlternatif: null,
-          });
-        }
+        return res.status(409).json({
+          pesan: 'Slot penjemputan pada tanggal tersebut sudah penuh.',
+          slotPenuh: true,
+          perluPersetujuan: false,
+          tanggalAlternatif,
+          kapasitas,
+        });
+      }
 
-        tanggalJemputFinal = tanggalAlternatif;
-
-        kapasitas = ambilRingkasanKapasitas(
-          tanggalJemputFinal,
-          beratKg
+      if (kapasitas.overload && !setujuOverload) {
+        const informasi = await buatInformasiOverload(
+          { ...data, tanggalJemput: tanggalJemputFinal },
+          kapasitas,
+          client
         );
 
-        if (!kapasitas.slotTersedia || kapasitas.overload) {
-          db.exec('ROLLBACK');
+        await client.query('ROLLBACK');
 
-          return res.status(409).json({
-            pesan: 'Kapasitas pada tanggal alternatif sudah berubah. Silakan periksa kembali jadwal.',
-            kapasitas,
-          });
+        return res.status(409).json(informasi);
+      }
+
+      let tambahanHari = 0;
+      const estimasiDasar = hariEstimasi(data.layanan.estimasi);
+
+      if (kapasitas.overload && setujuOverload) {
+        if (pilihanOverload === 'tambahEstimasi') {
+          tambahanHari = kapasitas.tambahanEstimasiHari;
+        }
+
+        if (pilihanOverload === 'geserJadwal') {
+          const tanggalAlternatif = await cariTanggalAlternatif(
+            tanggalJemputFinal,
+            beratKg,
+            client
+          );
+
+          if (!tanggalAlternatif) {
+            await client.query('ROLLBACK');
+
+            return res.status(409).json({
+              pesan: 'Belum tersedia tanggal alternatif dalam tujuh hari ke depan.',
+              slotPenuh: true,
+              tanggalAlternatif: null,
+            });
+          }
+
+          tanggalJemputFinal = tanggalAlternatif;
+          kapasitas = await ambilRingkasanKapasitas(tanggalJemputFinal, beratKg, client);
+
+          if (!kapasitas.slotTersedia || kapasitas.overload) {
+            await client.query('ROLLBACK');
+
+            return res.status(409).json({
+              pesan:
+                'Kapasitas pada tanggal alternatif sudah berubah. Silakan periksa kembali jadwal.',
+              kapasitas,
+            });
+          }
         }
       }
+
+      const estimasiSelesai = tambahHari(
+        tanggalJemputFinal,
+        estimasiDasar + tambahanHari
+      );
+
+      const { rows } = await client.query(
+        `INSERT INTO pesanan (
+          nama_pelanggan,
+          alamat,
+          jarak_km,
+          layanan,
+          deskripsi_layanan,
+          estimasi_layanan,
+          harga_per_kg,
+          berat_kg,
+          catatan,
+          tanggal_jemput,
+          jam_jemput,
+          jam_antar,
+          biaya_layanan,
+          biaya_antar_jemput,
+          total_harga,
+          status,
+          alasan_tolak,
+          dibuat_pada,
+          user_id,
+          estimasi_selesai,
+          tambahan_estimasi_hari,
+          foto_dokumentasi_url
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+        RETURNING *`,
+        [
+          data.namaPelanggan,
+          data.alamat,
+          jarakKm,
+          data.layanan.nama,
+          data.layanan.deskripsi || '',
+          data.layanan.estimasi || '',
+          hargaPerKg,
+          beratKg,
+          data.catatan || '',
+          tanggalJemputFinal,
+          data.jamJemput,
+          data.jamAntar,
+          biayaLayanan,
+          biayaAntarJemput,
+          biayaLayanan + biayaAntarJemput,
+          'menungguKonfirmasi',
+          '',
+          new Date().toISOString(),
+          userId,
+          estimasiSelesai,
+          tambahanHari,
+          '',
+        ]
+      );
+
+      const tersimpan = rows[0];
+
+      let keteranganAwal = 'Pesanan berhasil dibuat';
+      if (tambahanHari > 0) {
+        keteranganAwal = `Pelanggan menyetujui penambahan estimasi ${tambahanHari} hari karena overload.`;
+      } else if (tanggalJemputFinal !== data.tanggalJemput) {
+        keteranganAwal = `Pelanggan menyetujui pemindahan jadwal penjemputan ke ${tanggalJemputFinal} karena overload.`;
+      }
+
+      await catatRiwayat(
+        client,
+        tersimpan.id,
+        'menungguKonfirmasi',
+        keteranganAwal
+      );
+
+      await client.query('COMMIT');
+
+      console.log('');
+      console.log('=== PESANAN BARU MASUK ===');
+      console.log(`Nomor: #${tersimpan.id}`);
+      console.log(`Pelanggan: ${tersimpan.nama_pelanggan}`);
+      console.log(`Layanan: ${tersimpan.layanan}`);
+      console.log(`Berat: ${tersimpan.berat_kg} kg`);
+      console.log(`Tanggal jemput: ${tersimpan.tanggal_jemput}`);
+      console.log(`Estimasi selesai: ${tersimpan.estimasi_selesai}`);
+      console.log(`Tambahan estimasi: ${tersimpan.tambahan_estimasi_hari} hari`);
+      console.log(`Total: ${rupiah(tersimpan.total_harga)}`);
+      console.log('==========================');
+      console.log('');
+
+      return res.status(201).json(keJson(tersimpan));
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+app.patch(
+  '/api/pesanan/:id/status',
+  asyncHandler(async (req, res) => {
+    const pesanan = await cariPesanan(req.params.id);
+
+    if (!pesanan) {
+      return res.status(404).json({
+        pesan: 'Pesanan tidak ditemukan',
+      });
     }
 
-    const estimasiSelesai = tambahHari(
-      tanggalJemputFinal,
-      estimasiDasar + tambahanHari
-    );
+    const status = req.body?.status;
+    const alasanTolak = req.body?.alasanTolak || '';
+    const keterangan = req.body?.keterangan || '';
 
-    const hasil = db.prepare(`
-      INSERT INTO pesanan (
-        nama_pelanggan,
-        alamat,
-        jarak_km,
-        layanan,
-        deskripsi_layanan,
-        estimasi_layanan,
-        harga_per_kg,
-        berat_kg,
-        catatan,
-        tanggal_jemput,
-        jam_jemput,
-        jam_antar,
-        biaya_layanan,
-        biaya_antar_jemput,
-        total_harga,
-        status,
-        alasan_tolak,
-        dibuat_pada,
-        user_id,
-        estimasi_selesai,
-        tambahan_estimasi_hari
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      data.namaPelanggan,
-      data.alamat,
-      jarakKm,
-      data.layanan.nama,
-      data.layanan.deskripsi || '',
-      data.layanan.estimasi || '',
-      hargaPerKg,
-      beratKg,
-      data.catatan || '',
-      tanggalJemputFinal,
-      data.jamJemput,
-      data.jamAntar,
-      biayaLayanan,
-      biayaAntarJemput,
-      biayaLayanan + biayaAntarJemput,
-      'menungguKonfirmasi',
-      '',
-      new Date().toISOString(),
-      userId,
-      estimasiSelesai,
-      tambahanHari
-    );
-
-    const pesananId = Number(hasil.lastInsertRowid);
-
-    let keteranganAwal = 'Pesanan berhasil dibuat';
-
-    if (tambahanHari > 0) {
-      keteranganAwal =
-          `Pelanggan menyetujui penambahan estimasi ${tambahanHari} hari karena overload.`;
-    } else if (tanggalJemputFinal !== data.tanggalJemput) {
-      keteranganAwal =
-          `Pelanggan menyetujui pemindahan jadwal penjemputan ke ${tanggalJemputFinal} karena overload.`;
+    if (!DAFTAR_STATUS.includes(status)) {
+      return res.status(400).json({
+        pesan: 'Status tidak valid',
+      });
     }
 
-    catatRiwayat(
-      pesananId,
-      'menungguKonfirmasi',
-      keteranganAwal
+    const statusBerikutnya = TRANSISI_STATUS[pesanan.status] || [];
+
+    if (!statusBerikutnya.includes(status)) {
+      return res.status(409).json({
+        pesan: `Status tidak dapat diubah dari ${pesanan.status} menjadi ${status}`,
+      });
+    }
+
+    if (status === 'ditolak' && !alasanTolak.trim()) {
+      return res.status(400).json({
+        pesan: 'Alasan penolakan wajib diisi',
+      });
+    }
+
+    const client = await db.getClient();
+
+    try {
+      await client.query('BEGIN');
+
+      const { rows } = await client.query(
+        `UPDATE pesanan
+         SET status = $1, alasan_tolak = $2
+         WHERE id = $3
+         RETURNING *`,
+        [status, status === 'ditolak' ? alasanTolak : '', pesanan.id]
+      );
+
+      const catatan =
+        status === 'ditolak'
+          ? `Pesanan ditolak. ${alasanTolak}`
+          : keterangan || `Status pesanan diperbarui menjadi ${status}`;
+
+      await catatRiwayat(client, pesanan.id, status, catatan);
+
+      await client.query('COMMIT');
+
+      res.json(keJson(rows[0]));
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+app.patch(
+  '/api/pesanan/:id/berat-akhir',
+  asyncHandler(async (req, res) => {
+    const pesanan = await cariPesanan(req.params.id);
+
+    if (!pesanan) {
+      return res.status(404).json({
+        pesan: 'Pesanan tidak ditemukan',
+      });
+    }
+
+    if (!['diterima', 'dijemput'].includes(pesanan.status)) {
+      return res.status(409).json({
+        pesan:
+          'Berat akhir hanya bisa diisi setelah pesanan diterima dan sebelum dikerjakan',
+      });
+    }
+
+    const beratAkhirKg = Number(req.body?.beratAkhirKg);
+
+    if (!(beratAkhirKg > 0) || beratAkhirKg > 100) {
+      return res.status(400).json({
+        pesan: 'Berat akhir harus lebih dari 0 dan maksimal 100 kg',
+      });
+    }
+
+    const biayaLayanan = Math.round(pesanan.harga_per_kg * beratAkhirKg);
+    const totalHarga = biayaLayanan + pesanan.biaya_antar_jemput;
+
+    const client = await db.getClient();
+
+    try {
+      await client.query('BEGIN');
+
+      const { rows } = await client.query(
+        `UPDATE pesanan
+         SET berat_akhir_kg = $1, biaya_layanan = $2, total_harga = $3
+         WHERE id = $4
+         RETURNING *`,
+        [beratAkhirKg, biayaLayanan, totalHarga, pesanan.id]
+      );
+
+      await catatRiwayat(
+        client,
+        pesanan.id,
+        pesanan.status,
+        `Cucian ditimbang ${beratAkhirKg} kg. Harga akhir ${rupiah(totalHarga)}`
+      );
+
+      await client.query('COMMIT');
+
+      res.json(keJson(rows[0]));
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+
+
+app.get(
+  '/api/kapasitas',
+  asyncHandler(async (req, res) => {
+    const tanggal = req.query.tanggal || tanggalHariIniJakarta();
+    const beratKg = Number(req.query.beratKg || 0);
+
+    if (!tanggalValid(tanggal)) {
+      return res.status(400).json({
+        pesan: 'Format tanggal harus YYYY-MM-DD',
+      });
+    }
+
+    if (!Number.isFinite(beratKg) || beratKg < 0) {
+      return res.status(400).json({
+        pesan: 'Berat tambahan tidak valid',
+      });
+    }
+
+    res.json(await ambilRingkasanKapasitas(tanggal, beratKg));
+  })
+);
+
+app.patch(
+  '/api/kapasitas',
+  asyncHandler(async (req, res) => {
+    const kapasitas = Number(req.body?.kapasitasHarianKg);
+
+    if (!Number.isFinite(kapasitas) || kapasitas < 0) {
+      return res.status(400).json({
+        pesan: 'Kapasitas harian tidak boleh negatif',
+      });
+    }
+
+    await db.query(
+      `UPDATE pengaturan_kapasitas
+       SET kapasitas_harian_kg = $1, diperbarui_pada = $2
+       WHERE id = 1`,
+      [kapasitas, new Date().toISOString()]
     );
 
-    db.exec('COMMIT');
-
-    const tersimpan = cariPesanan(pesananId);
-
-    console.log('');
-    console.log('=== PESANAN BARU MASUK ===');
-    console.log(`Nomor: #${tersimpan.id}`);
-    console.log(`Pelanggan: ${tersimpan.nama_pelanggan}`);
-    console.log(`Layanan: ${tersimpan.layanan}`);
-    console.log(`Berat: ${tersimpan.berat_kg} kg`);
-    console.log(`Tanggal jemput: ${tersimpan.tanggal_jemput}`);
-    console.log(`Estimasi selesai: ${tersimpan.estimasi_selesai}`);
-    console.log(`Tambahan estimasi: ${tersimpan.tambahan_estimasi_hari} hari`);
-    console.log(`Total: ${rupiah(tersimpan.total_harga)}`);
-    console.log('==========================');
-    console.log('');
-
-    return res.status(201).json(keJson(tersimpan));
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
-});
-
-app.patch('/api/pesanan/:id/status', (req, res) => {
-  const pesanan = cariPesanan(req.params.id);
-
-  if (!pesanan) {
-    return res.status(404).json({
-      pesan: 'Pesanan tidak ditemukan',
+    res.json({
+      pesan: 'Kapasitas harian berhasil diperbarui',
+      kapasitasHarianKg: kapasitas,
     });
-  }
+  })
+);
 
-  const status = req.body?.status;
-  const alasanTolak = req.body?.alasanTolak || '';
-  const keterangan = req.body?.keterangan || '';
-
-  if (!DAFTAR_STATUS.includes(status)) {
-    return res.status(400).json({
-      pesan: 'Status tidak valid',
-    });
-  }
-
-  const statusBerikutnya = TRANSISI_STATUS[pesanan.status] || [];
-
-  if (!statusBerikutnya.includes(status)) {
-    return res.status(409).json({
-      pesan: `Status tidak dapat diubah dari ${pesanan.status} menjadi ${status}`,
-    });
-  }
-
-  if (status === 'ditolak' && !alasanTolak.trim()) {
-    return res.status(400).json({
-      pesan: 'Alasan penolakan wajib diisi',
-    });
-  }
-
-  db.exec('BEGIN IMMEDIATE');
-
-  try {
-    db.prepare(`
-      UPDATE pesanan
-      SET status = ?, alasan_tolak = ?
-      WHERE id = ?
-    `).run(
-      status,
-      status === 'ditolak' ? alasanTolak : '',
-      pesanan.id
-    );
-
-    const catatan = status === 'ditolak'
-        ? `Pesanan ditolak. ${alasanTolak}`
-        : keterangan || `Status pesanan diperbarui menjadi ${status}`;
-
-    catatRiwayat(pesanan.id, status, catatan);
-
-    db.exec('COMMIT');
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
-
-  res.json(keJson(cariPesanan(pesanan.id)));
-});
-
-app.patch('/api/pesanan/:id/berat-akhir', (req, res) => {
-  const pesanan = cariPesanan(req.params.id);
-
-  if (!pesanan) {
-    return res.status(404).json({
-      pesan: 'Pesanan tidak ditemukan',
-    });
-  }
-
-  if (!['diterima', 'dijemput'].includes(pesanan.status)) {
-    return res.status(409).json({
-      pesan: 'Berat akhir hanya bisa diisi setelah pesanan diterima dan sebelum dikerjakan',
-    });
-  }
-
-  const beratAkhirKg = Number(req.body?.beratAkhirKg);
-
-  if (!(beratAkhirKg > 0) || beratAkhirKg > 100) {
-    return res.status(400).json({
-      pesan: 'Berat akhir harus lebih dari 0 dan maksimal 100 kg',
-    });
-  }
-
-  const biayaLayanan = Math.round(pesanan.harga_per_kg * beratAkhirKg);
-  const totalHarga = biayaLayanan + pesanan.biaya_antar_jemput;
-
-  db.exec('BEGIN IMMEDIATE');
-
-  try {
-    db.prepare(`
-      UPDATE pesanan
-      SET berat_akhir_kg = ?, biaya_layanan = ?, total_harga = ?
-      WHERE id = ?
-    `).run(beratAkhirKg, biayaLayanan, totalHarga, pesanan.id);
-
-    catatRiwayat(
-      pesanan.id,
-      pesanan.status,
-      `Cucian ditimbang ${beratAkhirKg} kg. Harga akhir ${rupiah(totalHarga)}`
-    );
-
-    db.exec('COMMIT');
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
-
-  res.json(keJson(cariPesanan(pesanan.id)));
-});
-
-app.get('/api/kapasitas', (req, res) => {
-  const tanggal = req.query.tanggal || tanggalHariIniJakarta();
-  const beratKg = Number(req.query.beratKg || 0);
-
-  if (!tanggalValid(tanggal)) {
-    return res.status(400).json({
-      pesan: 'Format tanggal harus YYYY-MM-DD',
-    });
-  }
-
-  if (!Number.isFinite(beratKg) || beratKg < 0) {
-    return res.status(400).json({
-      pesan: 'Berat tambahan tidak valid',
-    });
-  }
-
-  res.json(
-    ambilRingkasanKapasitas(tanggal, beratKg)
-  );
-});
-
-app.patch('/api/kapasitas', (req, res) => {
-  const kapasitas = Number(req.body?.kapasitasHarianKg);
-
-  if (!Number.isFinite(kapasitas) || kapasitas < 0) {
-    return res.status(400).json({
-      pesan: 'Kapasitas harian tidak boleh negatif',
-    });
-  }
-
-  db.prepare(`
-    UPDATE pengaturan_kapasitas
-    SET kapasitas_harian_kg = ?, diperbarui_pada = ?
-    WHERE id = 1
-  `).run(
-    kapasitas,
-    new Date().toISOString()
-  );
-
-  res.json({
-    pesan: 'Kapasitas harian berhasil diperbarui',
-    kapasitasHarianKg: kapasitas,
-  });
-});
 
 app.use((req, res) => {
   res.status(404).json({
@@ -1018,13 +1200,30 @@ app.use((req, res) => {
 });
 
 app.use((error, req, res, next) => {
+  if (error instanceof multer.MulterError) {
+    if (error.code === 'LIMIT_FILE_SIZE') {
+      return res.status(400).json({
+        pesan: 'Ukuran file foto maksimal 5 MB',
+      });
+    }
+    return res.status(400).json({
+      pesan: `Gagal mengunggah file: ${error.message}`,
+    });
+  }
+
+  if (error.statusCode) {
+    return res.status(error.statusCode).json({
+      pesan: error.message,
+    });
+  }
+
   if (error.type === 'entity.parse.failed') {
     return res.status(400).json({
       pesan: 'Format JSON tidak valid',
     });
   }
 
-  console.error(error);
+  console.error('[Server Error]:', error);
 
   res.status(500).json({
     pesan: 'Terjadi kesalahan pada server',
@@ -1033,21 +1232,21 @@ app.use((error, req, res, next) => {
 
 module.exports = app;
 
-if (require.main === module) app.listen(PORT, () => {
-  const jumlahPesanan = db.prepare(`
-    SELECT COUNT(*) AS total FROM pesanan
-  `).get().total;
-
-  const jumlahUsers = db.prepare(`
-    SELECT COUNT(*) AS total FROM users
-  `).get().total;
-
-  console.log('');
-  console.log('========================================');
-  console.log('  Luvo API siap berjalan');
-  console.log(`  Alamat   : http://localhost:${PORT}`);
-  console.log(`  Database : ${db.NAMA_FILE}`);
-  console.log(`  Data     : ${jumlahUsers} pengguna, ${jumlahPesanan} pesanan`);
-  console.log('========================================');
-  console.log('');
-});
+if (require.main === module) {
+  db.initDatabase()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log('');
+        console.log('========================================');
+        console.log('  Luvo API siap berjalan');
+        console.log(`  Alamat   : http://localhost:${PORT}`);
+        console.log(`  Database : ${db.NAMA_FILE}`);
+        console.log('========================================');
+        console.log('');
+      });
+    })
+    .catch((err) => {
+      console.error('Gagal menghubungkan server ke PostgreSQL:', err.message);
+      process.exit(1);
+    });
+}
