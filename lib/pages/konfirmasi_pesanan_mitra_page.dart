@@ -2,15 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../data/dummy_pesanan.dart';
 import '../models/pesanan.dart';
+import '../services/pesanan_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_rupiah.dart';
 import '../utils/format_tanggal.dart';
 import '../widgets/kartu_bagian.dart';
 
 class KonfirmasiPesananMitraPage extends StatefulWidget {
-  final Pesanan? pesanan;
+  final Pesanan pesanan;
 
-  const KonfirmasiPesananMitraPage({super.key, this.pesanan});
+  const KonfirmasiPesananMitraPage({super.key, required this.pesanan});
 
   @override
   State<KonfirmasiPesananMitraPage> createState() =>
@@ -19,26 +20,11 @@ class KonfirmasiPesananMitraPage extends StatefulWidget {
 
 class _KonfirmasiPesananMitraPageState
     extends State<KonfirmasiPesananMitraPage> {
-  late final Pesanan pesanan;
+  bool sedangMenyimpan = false;
 
   final alasanController = TextEditingController();
 
-  @override
-  void initState() {
-    super.initState();
-    pesanan = widget.pesanan ??
-        Pesanan(
-          namaPelanggan: namaPelangganDummy,
-          alamat: alamatDummy,
-          jarakKm: jarakDummy,
-          layanan: daftarLayanan[1],
-          beratKg: 3.5,
-          catatan: 'Pisahkan pakaian putih',
-          tanggalJemput: DateTime.now(),
-          jamJemput: '08.00 - 10.00',
-          jamAntar: jamAntarDefault,
-        );
-  }
+  Pesanan get pesanan => widget.pesanan;
 
   @override
   void dispose() {
@@ -68,6 +54,40 @@ class _KonfirmasiPesananMitraPageState
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(teks)));
   }
 
+  Future<void> simpanStatus(StatusPesanan statusBaru, String alasan) async {
+    if (pesanan.id == null) {
+      tampilkanPesan('Pesanan tidak punya nomor, tidak bisa diproses');
+      return;
+    }
+
+    setState(() {
+      sedangMenyimpan = true;
+    });
+
+    try {
+      final Pesanan hasil = await PesananService.ubahStatus(
+        pesanan.id!,
+        statusBaru,
+        alasan,
+      );
+      if (!mounted) return;
+      setState(() {
+        pesanan.status = hasil.status;
+        pesanan.alasanTolak = hasil.alasanTolak;
+      });
+      tampilkanPesan('Pesanan ${teksStatus(hasil.status).toLowerCase()}');
+    } catch (galat) {
+      if (!mounted) return;
+      tampilkanPesan('Gagal menyimpan: ${PesananService.pesanGagal(galat)}');
+    } finally {
+      if (mounted) {
+        setState(() {
+          sedangMenyimpan = false;
+        });
+      }
+    }
+  }
+
   void terimaPesanan() {
     showDialog(
       context: context,
@@ -87,10 +107,7 @@ class _KonfirmasiPesananMitraPageState
             TextButton(
               onPressed: () {
                 Navigator.pop(context);
-                setState(() {
-                  pesanan.status = StatusPesanan.diterima;
-                });
-                tampilkanPesan('Pesanan diterima');
+                simpanStatus(StatusPesanan.diterima, '');
               },
               child: const Text('Terima'),
             ),
@@ -124,11 +141,10 @@ class _KonfirmasiPesananMitraPageState
             TextButton(
               onPressed: () {
                 Navigator.pop(context);
-                setState(() {
-                  pesanan.status = StatusPesanan.ditolak;
-                  pesanan.alasanTolak = alasanController.text;
-                });
-                tampilkanPesan('Pesanan ditolak');
+                simpanStatus(
+                  StatusPesanan.ditolak,
+                  alasanController.text.trim(),
+                );
               },
               child: const Text(
                 'Tolak',
@@ -163,7 +179,7 @@ class _KonfirmasiPesananMitraPageState
   @override
   Widget build(BuildContext context) {
     final bool sudahDiproses =
-        pesanan.status != StatusPesanan.menungguKonfirmasi;
+        pesanan.status != StatusPesanan.menungguKonfirmasi || sedangMenyimpan;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pesanan Masuk')),
