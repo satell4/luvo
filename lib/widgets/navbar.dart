@@ -8,38 +8,82 @@ class Navbar extends StatelessWidget {
 
   const Navbar({super.key, this.currentIndex = 0, this.onTap});
 
+  static const List<IconData> _ikon = [
+    Icons.home_rounded,
+    Icons.receipt_long_rounded,
+    Icons.person_rounded,
+  ];
+
+  static const List<String> _label = ['Beranda', 'Pesanan', 'Akun'];
+
+  Widget _item(int index) {
+    final aktif = index == currentIndex;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onTap?.call(index),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: aktif ? AppColors.primary : Colors.transparent,
+                shape: BoxShape.circle,
+                boxShadow: aktif
+                    ? [
+                        BoxShadow(
+                          color: AppColors.primary.withValues(alpha: 0.35),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Icon(
+                _ikon[index],
+                color: aktif ? AppColors.putih : AppColors.teksAbu,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _label[index],
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                fontWeight: aktif ? FontWeight.w700 : FontWeight.w500,
+                color: aktif ? AppColors.primary : AppColors.teksAbu,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: Theme.of(context).copyWith(
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        hoverColor: Colors.transparent,
-        splashFactory: NoSplash.splashFactory,
-      ),
-      child: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed,
-        currentIndex: currentIndex,
-        onTap: onTap,
-        backgroundColor: AppColors.putih,
-        selectedItemColor: AppColors.secondary,
-        unselectedItemColor: AppColors.teksAbu,
-        selectedFontSize: 12,
-        unselectedFontSize: 12,
-        enableFeedback: false,
-        selectedLabelStyle: GoogleFonts.plusJakartaSans(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
-        unselectedLabelStyle: GoogleFonts.plusJakartaSans(fontSize: 12),
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.receipt_long),
-            label: 'Order',
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.putih,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 20,
+            offset: const Offset(0, -4),
           ),
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
         ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            children: List.generate(_ikon.length, _item),
+          ),
+        ),
       ),
     );
   }

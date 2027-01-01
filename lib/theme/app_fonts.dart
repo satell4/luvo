@@ -6,13 +6,13 @@ class AppFonts {
   static TextStyle heading({
     double size = 20,
     FontWeight weight = FontWeight.bold,
-    Color color = AppColors.secondary,
+    Color color = AppColors.teks,
   }) => GoogleFonts.poppins(fontSize: size, fontWeight: weight, color: color);
 
   static TextStyle body({
     double size = 14,
     FontWeight weight = FontWeight.normal,
-    Color color = AppColors.text,
+    Color color = AppColors.teks,
   }) => GoogleFonts.plusJakartaSans(
     fontSize: size,
     fontWeight: weight,

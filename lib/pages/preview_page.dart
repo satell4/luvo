@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../theme/app_colors.dart';
 
 class PreviewPage extends StatelessWidget {
   final String imagePath;
@@ -8,94 +9,97 @@ class PreviewPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final file = File(imagePath);
+    final fileAda = file.existsSync();
+
     return Scaffold(
-      backgroundColor: const Color(0xFFDCDCDC), // Primary
+      backgroundColor: Colors.black,
       appBar: AppBar(
-        title: const Text(
-          'Preview Foto Cucian',
-          style: TextStyle(
-            fontFamily: 'Plus Jakarta Sans', // Plus Jakarta Sans untuk Heading
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
+        title: const Text('Preview Foto Cucian'),
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.putih,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.of(context).pop(null),
         ),
-        backgroundColor: const Color(0xFF0147AD), // Secondary
-        iconTheme: const IconThemeData(color: Colors.white),
-        elevation: 0,
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.file(
-                  File(imagePath),
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: Container(
+                width: double.infinity,
+                color: Colors.black,
+                alignment: Alignment.center,
+                child: fileAda
+                    ? Image.file(
+                        file,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) {
+                          return const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.broken_image_outlined,
+                                  color: Colors.white70,
+                                  size: 56,
+                                ),
+                                SizedBox(height: 12),
+                                Text(
+                                  'Gagal menampilkan preview foto.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: Colors.white70),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      )
+                    : const Text(
+                        'File foto tidak ditemukan.',
+                        style: TextStyle(color: Colors.white70),
+                      ),
               ),
             ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-            color: const Color(0xFFDCDCDC), // Primary
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFF0147AD),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      side: const BorderSide(color: Color(0xFF0147AD)),
+            Container(
+              color: Colors.black87,
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).pop(null),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white54),
+                        minimumSize: const Size(0, 50),
+                      ),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Foto Ulang'),
                     ),
                   ),
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text(
-                    'Foto Ulang',
-                    style: TextStyle(
-                      fontFamily: 'Poppins', // Poppins untuk Teks Tombol
-                      fontWeight: FontWeight.w600,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: fileAda
+                          ? () => Navigator.of(context).pop(imagePath)
+                          : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.putih,
+                        minimumSize: const Size(0, 50),
+                      ),
+                      icon: const Icon(Icons.check),
+                      label: const Text('Gunakan Foto'),
                     ),
                   ),
-                ),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0147AD), // Secondary
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: () {
-                    Navigator.pop(context);
-                    Navigator.pop(context, imagePath);
-                  },
-                  icon: const Icon(Icons.check),
-                  label: const Text(
-                    'Gunakan Foto',
-                    style: TextStyle(
-                      fontFamily: 'Poppins', // Poppins untuk Teks Tombol
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
