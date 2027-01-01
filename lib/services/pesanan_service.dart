@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:http/http.dart' as http;
 import '../models/pesanan.dart';
 
@@ -24,9 +25,23 @@ class PesananService {
     'Content-Type': 'application/json',
   };
 
+  static String urlFotoDokumentasi(String relativeOrFullUrl) {
+    final bersih = relativeOrFullUrl.trim();
+    if (bersih.isEmpty) return '';
+    if (bersih.startsWith('http://') || bersih.startsWith('https://')) {
+      return bersih;
+    }
+    final prefix = bersih.startsWith('/') ? '' : '/';
+    return '$baseUrl$prefix$bersih';
+  }
+
   static String pesanGagal(Object galat) {
     if (galat is TimeoutException) {
       return 'Server tidak merespons, coba lagi';
+    }
+
+    if (galat is SocketException) {
+      return 'Koneksi internet atau server terputus';
     }
 
     final teks = galat.toString();
@@ -84,13 +99,9 @@ class PesananService {
     throw Exception(ambilPesanError(respon));
   }
 
-  static Future<List<Pesanan>> ambilSemuaPesanan({
-    int? userId,
-  }) async {
+  static Future<List<Pesanan>> ambilSemuaPesanan({int? userId}) async {
     final uri = Uri.parse('$baseUrl/api/pesanan').replace(
-      queryParameters: userId == null
-          ? null
-          : {'userId': userId.toString()},
+      queryParameters: userId == null ? null : {'userId': userId.toString()},
     );
 
     final respon = await http.get(uri).timeout(batasWaktu);
@@ -104,15 +115,9 @@ class PesananService {
     return data.map((item) => Pesanan.fromJson(item)).toList();
   }
 
-  static Future<List<Pesanan>> ambilRiwayatPesanan({
-    int? userId,
-  }) async {
-    final uri = Uri.parse(
-      '$baseUrl/api/pesanan/riwayat',
-    ).replace(
-      queryParameters: userId == null
-          ? null
-          : {'userId': userId.toString()},
+  static Future<List<Pesanan>> ambilRiwayatPesanan({int? userId}) async {
+    final uri = Uri.parse('$baseUrl/api/pesanan/riwayat').replace(
+      queryParameters: userId == null ? null : {'userId': userId.toString()},
     );
 
     final respon = await http.get(uri).timeout(batasWaktu);
@@ -151,9 +156,7 @@ class PesananService {
 
     final List<dynamic> data = jsonDecode(respon.body);
 
-    return data
-        .map((item) => RiwayatStatusPesanan.fromJson(item))
-        .toList();
+    return data.map((item) => RiwayatStatusPesanan.fromJson(item)).toList();
   }
 
   static Future<Pesanan> ubahStatus(
@@ -181,10 +184,7 @@ class PesananService {
     return Pesanan.fromJson(jsonDecode(respon.body));
   }
 
-  static Future<Pesanan> simpanBeratAkhir(
-    int id,
-    double beratAkhirKg,
-  ) async {
+  static Future<Pesanan> simpanBeratAkhir(int id, double beratAkhirKg) async {
     final respon = await http
         .patch(
           Uri.parse('$baseUrl/api/pesanan/$id/berat-akhir'),
@@ -200,15 +200,42 @@ class PesananService {
     return Pesanan.fromJson(jsonDecode(respon.body));
   }
 
+  static Future<Pesanan> unggahFotoDokumentasi(
+    int pesananId,
+    String filePath,
+  ) async {
+    final file = File(filePath);
+    if (!await file.exists()) {
+      throw Exception('File foto tidak ditemukan di penyimpanan perangkat');
+    }
+
+    final uri = Uri.parse('$baseUrl/api/pesanan/$pesananId/dokumentasi');
+    final request = http.MultipartRequest('POST', uri);
+    request.files.add(await http.MultipartFile.fromPath('foto', file.path));
+
+    final streamedResponse = await request.send().timeout(
+      const Duration(seconds: 25),
+    );
+    final respon = await http.Response.fromStream(streamedResponse);
+
+    if (respon.statusCode != 200) {
+      throw Exception(ambilPesanError(respon));
+    }
+
+    final data = jsonDecode(respon.body);
+    if (data['pesanan'] is Map<String, dynamic>) {
+      return Pesanan.fromJson(data['pesanan']);
+    }
+
+    return ambilDetailPesanan(pesananId);
+  }
+
   static Future<KapasitasHarian> ambilKapasitas({
     String? tanggal,
     double beratKg = 0,
   }) async {
     final uri = Uri.parse('$baseUrl/api/kapasitas').replace(
-      queryParameters: {
-        'tanggal': ?tanggal,
-        'beratKg': beratKg.toString(),
-      },
+      queryParameters: {'tanggal': ?tanggal, 'beratKg': beratKg.toString()},
     );
 
     final respon = await http.get(uri).timeout(batasWaktu);
@@ -220,16 +247,12 @@ class PesananService {
     return KapasitasHarian.fromJson(jsonDecode(respon.body));
   }
 
-  static Future<void> ubahKapasitas(
-    double kapasitasHarianKg,
-  ) async {
+  static Future<void> ubahKapasitas(double kapasitasHarianKg) async {
     final respon = await http
         .patch(
           Uri.parse('$baseUrl/api/kapasitas'),
           headers: header,
-          body: jsonEncode({
-            'kapasitasHarianKg': kapasitasHarianKg,
-          }),
+          body: jsonEncode({'kapasitasHarianKg': kapasitasHarianKg}),
         )
         .timeout(batasWaktu);
 

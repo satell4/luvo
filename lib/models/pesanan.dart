@@ -78,10 +78,7 @@ class SlotWaktu {
   final String jam;
   final bool tersedia;
 
-  SlotWaktu({
-    required this.jam,
-    required this.tersedia,
-  });
+  SlotWaktu({required this.jam, required this.tersedia});
 }
 
 class Pesanan {
@@ -105,6 +102,7 @@ class Pesanan {
   int totalHarga;
   String estimasiSelesai;
   int tambahanEstimasiHari;
+  String fotoDokumentasiUrl;
 
   Pesanan({
     this.id,
@@ -127,6 +125,7 @@ class Pesanan {
     this.totalHarga = 0,
     this.estimasiSelesai = '',
     this.tambahanEstimasiHari = 0,
+    this.fotoDokumentasiUrl = '',
   });
 
   Map<String, dynamic> toJson({int? userId}) {
@@ -171,16 +170,13 @@ class Pesanan {
       beratKg: (json['beratKg'] as num?)?.toDouble() ?? 0,
       beratAkhirKg: (json['beratAkhirKg'] as num?)?.toDouble(),
       catatan: json['catatan']?.toString() ?? '',
-      tanggalJemput: DateTime.tryParse(
-            json['tanggalJemput']?.toString() ?? '',
-          ) ??
+      tanggalJemput:
+          DateTime.tryParse(json['tanggalJemput']?.toString() ?? '') ??
           DateTime.now(),
       jamJemput: json['jamJemput']?.toString() ?? '',
       jamAntar: TimeOfDay(
         hour: int.tryParse(bagianJam[0]) ?? 16,
-        minute: bagianJam.length > 1
-            ? int.tryParse(bagianJam[1]) ?? 0
-            : 0,
+        minute: bagianJam.length > 1 ? int.tryParse(bagianJam[1]) ?? 0 : 0,
       ),
       status: statusDariJson(json['status']),
       alasanTolak: json['alasanTolak']?.toString() ?? '',
@@ -188,12 +184,12 @@ class Pesanan {
           ? null
           : DateTime.tryParse(tanggalDibuat)?.toLocal(),
       biayaLayanan: (json['biayaLayanan'] as num?)?.toInt() ?? 0,
-      biayaAntarJemput:
-          (json['biayaAntarJemput'] as num?)?.toInt() ?? 0,
+      biayaAntarJemput: (json['biayaAntarJemput'] as num?)?.toInt() ?? 0,
       totalHarga: (json['totalHarga'] as num?)?.toInt() ?? 0,
       estimasiSelesai: json['estimasiSelesai']?.toString() ?? '',
       tambahanEstimasiHari:
           (json['tambahanEstimasiHari'] as num?)?.toInt() ?? 0,
+      fotoDokumentasiUrl: json['fotoDokumentasiUrl']?.toString() ?? '',
     );
   }
 
@@ -221,9 +217,8 @@ class RiwayatStatusPesanan {
       pesananId: int.tryParse(json['pesananId']?.toString() ?? '') ?? 0,
       status: statusDariJson(json['status']),
       keterangan: json['keterangan']?.toString() ?? '',
-      dibuatPada: DateTime.tryParse(
-            json['dibuatPada']?.toString() ?? '',
-          )?.toLocal() ??
+      dibuatPada:
+          DateTime.tryParse(json['dibuatPada']?.toString() ?? '')?.toLocal() ??
           DateTime.now(),
     );
   }
@@ -255,8 +250,7 @@ class KapasitasHarian {
   factory KapasitasHarian.fromJson(Map<String, dynamic> json) {
     return KapasitasHarian(
       tanggal: json['tanggal']?.toString() ?? '',
-      kapasitasHarianKg:
-          (json['kapasitasHarianKg'] as num?)?.toDouble(),
+      kapasitasHarianKg: (json['kapasitasHarianKg'] as num?)?.toDouble(),
       terpakaiKg: (json['terpakaiKg'] as num?)?.toDouble() ?? 0,
       sisaKg: (json['sisaKg'] as num?)?.toDouble(),
       proyeksiKg: (json['proyeksiKg'] as num?)?.toDouble() ?? 0,
@@ -311,10 +305,8 @@ class InformasiOverload {
       tambahanEstimasiHari:
           (tambahJson['tambahanEstimasiHari'] as num?)?.toInt() ?? 0,
       estimasiSelesai: tambahJson['estimasiSelesai']?.toString() ?? '',
-      tanggalJemputAlternatif:
-          geserJson?['tanggalJemput']?.toString(),
-      estimasiSelesaiAlternatif:
-          geserJson?['estimasiSelesai']?.toString(),
+      tanggalJemputAlternatif: geserJson?['tanggalJemput']?.toString(),
+      estimasiSelesaiAlternatif: geserJson?['estimasiSelesai']?.toString(),
     );
   }
 }

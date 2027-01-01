@@ -10,6 +10,7 @@ import '../data/dummy_pesanan.dart';
 import '../models/pesanan.dart';
 import '../models/notifikasi.dart';
 import '../services/notifikasi_service.dart';
+import '../services/pesanan_service.dart';
 import '../controllers/pesanan_controller.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_rupiah.dart';
@@ -20,10 +21,7 @@ import 'camera_page.dart';
 class KonfirmasiPesananMitraPage extends StatefulWidget {
   final Pesanan pesanan;
 
-  const KonfirmasiPesananMitraPage({
-    super.key,
-    required this.pesanan,
-  });
+  const KonfirmasiPesananMitraPage({super.key, required this.pesanan});
 
   @override
   State<KonfirmasiPesananMitraPage> createState() =>
@@ -33,6 +31,7 @@ class KonfirmasiPesananMitraPage extends StatefulWidget {
 class _KonfirmasiPesananMitraPageState
     extends State<KonfirmasiPesananMitraPage> {
   bool sedangMenyimpan = false;
+  bool _sedangUploadFoto = false;
 
   final alasanController = TextEditingController();
   final beratAkhirController = TextEditingController();
@@ -85,25 +84,59 @@ class _KonfirmasiPesananMitraPageState
     );
   }
 
+  Future<void> _unggahFotoKeServer(String localPath) async {
+    if (pesanan.id == null) {
+      setState(() => _pathFotoDokumentasi = localPath);
+      tampilkanPesan(
+        'Foto tersimpan lokal (ID pesanan tidak tersedia untuk upload server)',
+        isError: true,
+      );
+      return;
+    }
+
+    setState(() {
+      _pathFotoDokumentasi = localPath;
+      _sedangUploadFoto = true;
+    });
+
+    try {
+      final pesananTerbaru = await PesananService.unggahFotoDokumentasi(
+        pesanan.id!,
+        localPath,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        pesanan.fotoDokumentasiUrl = pesananTerbaru.fotoDokumentasiUrl;
+      });
+
+      tampilkanPesan('Foto dokumentasi berhasil diunggah ke server!');
+    } catch (e) {
+      if (!mounted) return;
+      tampilkanPesan(
+        'Gagal mengunggah foto ke server: ${PesananService.pesanGagal(e)}',
+        isError: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _sedangUploadFoto = false);
+      }
+    }
+  }
+
   Future<void> _bukaKameraDokumentasi() async {
     try {
       final hasilPath = await Navigator.push<String>(
         context,
-        MaterialPageRoute(
-          builder: (context) => const CameraPage(),
-        ),
+        MaterialPageRoute(builder: (context) => const CameraPage()),
       );
 
       if (hasilPath != null && mounted) {
-        setState(() {
-          _pathFotoDokumentasi = hasilPath;
-        });
+        await _unggahFotoKeServer(hasilPath);
       }
     } catch (e) {
-      tampilkanPesan(
-        'Gagal membuka kamera: $e',
-        isError: true,
-      );
+      tampilkanPesan('Gagal membuka kamera: $e', isError: true);
     }
   }
 
@@ -126,28 +159,17 @@ class _KonfirmasiPesananMitraPageState
       }
 
       final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final targetPath =
-          '${folderDokumentasi.path}/galeri_$timestamp.jpg';
+      final targetPath = '${folderDokumentasi.path}/galeri_$timestamp.jpg';
 
       final savedFile = await File(picked.path).copy(targetPath);
 
       if (!mounted) return;
 
-      setState(() {
-        _pathFotoDokumentasi = savedFile.path;
-      });
-
-      tampilkanPesan('Foto dari galeri berhasil disimpan!');
+      await _unggahFotoKeServer(savedFile.path);
     } on PlatformException catch (e) {
-      tampilkanPesan(
-        'Izin akses galeri ditolak (${e.code}).',
-        isError: true,
-      );
+      tampilkanPesan('Izin akses galeri ditolak (${e.code}).', isError: true);
     } catch (e) {
-      tampilkanPesan(
-        'Gagal menyimpan foto dari galeri: $e',
-        isError: true,
-      );
+      tampilkanPesan('Gagal memproses foto dari galeri: $e', isError: true);
     }
   }
 
@@ -222,8 +244,7 @@ class _KonfirmasiPesananMitraPageState
                   ),
                 pw.Divider(),
                 pw.Row(
-                  mainAxisAlignment:
-                      pw.MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text(
                       'Biaya Layanan',
@@ -236,8 +257,7 @@ class _KonfirmasiPesananMitraPageState
                   ],
                 ),
                 pw.Row(
-                  mainAxisAlignment:
-                      pw.MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text(
                       'Antar-Jemput',
@@ -251,8 +271,7 @@ class _KonfirmasiPesananMitraPageState
                 ),
                 pw.Divider(),
                 pw.Row(
-                  mainAxisAlignment:
-                      pw.MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text(
                       'TOTAL ESTIMASI',
@@ -285,8 +304,7 @@ class _KonfirmasiPesananMitraPageState
 
       await Printing.layoutPdf(
         onLayout: (PdfPageFormat format) async => pdf.save(),
-        name:
-            'Struk_Luvo_${pesanan.namaPelanggan.replaceAll(' ', '_')}.pdf',
+        name: 'Struk_Luvo_${pesanan.namaPelanggan.replaceAll(' ', '_')}.pdf',
       );
     } catch (e) {
       tampilkanPesan(
@@ -300,10 +318,7 @@ class _KonfirmasiPesananMitraPageState
     }
   }
 
-  Future<void> simpanStatus(
-    StatusPesanan statusBaru,
-    String alasan,
-  ) async {
+  Future<void> simpanStatus(StatusPesanan statusBaru, String alasan) async {
     if (pesanan.id == null) {
       tampilkanPesan(
         'Pesanan tidak punya nomor, tidak bisa diproses',
@@ -313,18 +328,14 @@ class _KonfirmasiPesananMitraPageState
     }
 
     if (pesanan.status != StatusPesanan.menungguKonfirmasi) {
-      tampilkanPesan(
-        'Pesanan sudah diproses sebelumnya',
-        isError: true,
-      );
+      tampilkanPesan('Pesanan sudah diproses sebelumnya', isError: true);
       return;
     }
 
     setState(() => sedangMenyimpan = true);
 
     try {
-      final berhasil =
-          await PesananController.instance.ubahStatus(
+      final berhasil = await PesananController.instance.ubahStatus(
         pesanan.id!,
         statusBaru,
         alasanTolak: alasan,
@@ -344,8 +355,7 @@ class _KonfirmasiPesananMitraPageState
         return;
       }
 
-      final pesananTerbaru =
-          PesananController.instance.pesananAktif;
+      final pesananTerbaru = PesananController.instance.pesananAktif;
 
       setState(() {
         if (pesananTerbaru != null) {
@@ -381,10 +391,7 @@ class _KonfirmasiPesananMitraPageState
     } catch (galat) {
       if (!mounted) return;
 
-      tampilkanPesan(
-        'Gagal menyimpan status: $galat',
-        isError: true,
-      );
+      tampilkanPesan('Gagal menyimpan status: $galat', isError: true);
     } finally {
       if (mounted) {
         setState(() => sedangMenyimpan = false);
@@ -435,8 +442,7 @@ class _KonfirmasiPesananMitraPageState
 
     if (!berhasil) {
       tampilkanPesan(
-        PesananController.instance.pesanError ??
-            'Gagal menyimpan berat akhir',
+        PesananController.instance.pesanError ?? 'Gagal menyimpan berat akhir',
         isError: true,
       );
       return;
@@ -476,9 +482,7 @@ class _KonfirmasiPesananMitraPageState
           title: const Text('Berat Hasil Timbang'),
           content: TextField(
             controller: beratAkhirController,
-            keyboardType: const TextInputType.numberWithOptions(
-              decimal: true,
-            ),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: 'Berat akhir (kg)',
               helperText: 'Perkiraan pelanggan: ${pesanan.beratKg} kg',
@@ -563,9 +567,7 @@ class _KonfirmasiPesananMitraPageState
             width: 100,
             child: Text(
               label,
-              style: const TextStyle(
-                color: AppColors.teksAbu,
-              ),
+              style: const TextStyle(color: AppColors.teksAbu),
             ),
           ),
           Expanded(child: Text(isi)),
@@ -574,24 +576,114 @@ class _KonfirmasiPesananMitraPageState
     );
   }
 
+  Widget _buildPreviewDokumentasi() {
+    final urlServer = PesananService.urlFotoDokumentasi(
+      pesanan.fotoDokumentasiUrl,
+    );
+
+    if (urlServer.isNotEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.network(
+              urlServer,
+              height: 180,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return const SizedBox(
+                  height: 180,
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              },
+              errorBuilder: (context, error, stackTrace) {
+                if (_pathFotoDokumentasi != null &&
+                    File(_pathFotoDokumentasi!).existsSync()) {
+                  return Image.file(
+                    File(_pathFotoDokumentasi!),
+                    height: 180,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  );
+                }
+                return Container(
+                  height: 140,
+                  width: double.infinity,
+                  color: Colors.grey.shade200,
+                  alignment: Alignment.center,
+                  child: const Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.broken_image, color: AppColors.teksAbu),
+                      SizedBox(height: 6),
+                      Text(
+                        'Gagal memuat foto dokumentasi dari server',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.teksAbu,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Tersimpan di server: ${pesanan.fotoDokumentasiUrl}',
+            style: const TextStyle(fontSize: 11, color: AppColors.teksAbu),
+          ),
+        ],
+      );
+    }
+
+    if (_pathFotoDokumentasi != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.file(
+              File(_pathFotoDokumentasi!),
+              height: 180,
+              width: double.infinity,
+              fit: BoxFit.cover,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Tersimpan di lokal: $_pathFotoDokumentasi',
+            style: const TextStyle(fontSize: 11, color: AppColors.teksAbu),
+          ),
+        ],
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
   @override
   Widget build(BuildContext context) {
     final sudahDiproses =
-        pesanan.status != StatusPesanan.menungguKonfirmasi ||
-            sedangMenyimpan;
+        pesanan.status != StatusPesanan.menungguKonfirmasi || sedangMenyimpan;
 
-    final sudahDiterima =
-        pesanan.status == StatusPesanan.diterima;
+    final sudahDiterima = pesanan.status == StatusPesanan.diterima;
 
-    final bisaTimbang = pesanan.status == StatusPesanan.diterima ||
+    final bisaTimbang =
+        pesanan.status == StatusPesanan.diterima ||
         pesanan.status == StatusPesanan.dijemput;
 
     final sudahDitimbang = pesanan.beratAkhirKg != null;
 
+    final sudahAdaFoto =
+        pesanan.fotoDokumentasiUrl.isNotEmpty || _pathFotoDokumentasi != null;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pesanan Masuk'),
-      ),
+      appBar: AppBar(title: const Text('Pesanan Masuk')),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -602,9 +694,7 @@ class _KonfirmasiPesananMitraPageState
                   onPressed: sudahDiproses ? null : tolakPesanan,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.merah,
-                    side: const BorderSide(
-                      color: AppColors.merah,
-                    ),
+                    side: const BorderSide(color: AppColors.merah),
                     minimumSize: const Size(0, 50),
                   ),
                   child: const Text('Tolak'),
@@ -659,9 +749,7 @@ class _KonfirmasiPesananMitraPageState
                 if (pesanan.alasanTolak.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Alasan: ${pesanan.alasanTolak}',
-                    ),
+                    child: Text('Alasan: ${pesanan.alasanTolak}'),
                   ),
               ],
             ),
@@ -685,10 +773,7 @@ class _KonfirmasiPesananMitraPageState
             isi: Column(
               children: [
                 barisInfo('Layanan', pesanan.layanan.nama),
-                barisInfo(
-                  'Berat',
-                  '${pesanan.beratKg} kg (perkiraan)',
-                ),
+                barisInfo('Berat', '${pesanan.beratKg} kg (perkiraan)'),
                 if (sudahDitimbang)
                   barisInfo(
                     'Berat akhir',
@@ -711,10 +796,7 @@ class _KonfirmasiPesananMitraPageState
                   'Jemput',
                   '${formatTanggal(pesanan.tanggalJemput)}, ${pesanan.jamJemput}',
                 ),
-                barisInfo(
-                  'Antar',
-                  'Pukul ${formatJam(pesanan.jamAntar)}',
-                ),
+                barisInfo('Antar', 'Pukul ${formatJam(pesanan.jamAntar)}'),
               ],
             ),
           ),
@@ -749,9 +831,7 @@ class _KonfirmasiPesananMitraPageState
                       : null,
                   icon: const Icon(Icons.scale),
                   label: Text(
-                    sudahDitimbang
-                        ? 'Ubah Berat Timbang'
-                        : 'Isi Berat Timbang',
+                    sudahDitimbang ? 'Ubah Berat Timbang' : 'Isi Berat Timbang',
                   ),
                 ),
               ],
@@ -764,29 +844,13 @@ class _KonfirmasiPesananMitraPageState
             isi: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_pathFotoDokumentasi != null) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.file(
-                      File(_pathFotoDokumentasi!),
-                      height: 180,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tersimpan di: $_pathFotoDokumentasi',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.teksAbu,
-                    ),
-                  ),
+                if (sudahAdaFoto) ...[
+                  _buildPreviewDokumentasi(),
                   const SizedBox(height: 12),
                 ] else ...[
                   Text(
                     sudahDiterima
-                        ? 'Ambil foto kondisi cucian untuk bukti dokumentasi penyimpanan lokal.'
+                        ? 'Ambil atau pilih foto kondisi cucian untuk diunggah ke server.'
                         : 'Terima pesanan terlebih dahulu untuk mengunggah dokumentasi cucian.',
                     style: const TextStyle(
                       color: AppColors.teksAbu,
@@ -795,25 +859,28 @@ class _KonfirmasiPesananMitraPageState
                   ),
                   const SizedBox(height: 12),
                 ],
+                if (_sedangUploadFoto)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: LinearProgressIndicator(),
+                  ),
                 Row(
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: sudahDiterima
+                        onPressed: (sudahDiterima && !_sedangUploadFoto)
                             ? _bukaKameraDokumentasi
                             : null,
                         icon: const Icon(Icons.camera_alt),
                         label: Text(
-                          _pathFotoDokumentasi == null
-                              ? 'Buka Kamera'
-                              : 'Foto Ulang',
+                          !sudahAdaFoto ? 'Buka Kamera' : 'Foto Ulang',
                         ),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: sudahDiterima
+                        onPressed: (sudahDiterima && !_sedangUploadFoto)
                             ? _pilihDariGaleri
                             : null,
                         icon: const Icon(Icons.photo_library),
