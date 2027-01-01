@@ -1,7 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:geocoding/geocoding.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' as gmaps;
 
 import '../../models/pesanan.dart';
 import '../../theme/app_colors.dart';
@@ -34,12 +35,13 @@ class _StatusMapWidgetState extends State<StatusMapWidget> {
   void didUpdateWidget(covariant StatusMapWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (oldWidget.pesanan.id != widget.pesanan.id) {
+    if (oldWidget.pesanan.id != widget.pesanan.id ||
+        oldWidget.pesanan.alamat != widget.pesanan.alamat) {
       _futureKoordinatPeta = _muatKoordinatPeta(widget.pesanan);
     }
   }
 
-  Future<LatLng?> _koordinatDariAlamat(String alamat) async {
+  Future<gmaps.LatLng?> _koordinatDariAlamat(String alamat) async {
     if (alamat.trim().isEmpty) return null;
 
     try {
@@ -53,14 +55,14 @@ class _StatusMapWidgetState extends State<StatusMapWidget> {
         return null;
       }
 
-      return LatLng(lokasi.latitude, lokasi.longitude);
+      return gmaps.LatLng(lokasi.latitude, lokasi.longitude);
     } catch (_) {
       return null;
     }
   }
 
   Future<_KoordinatPeta> _muatKoordinatPeta(Pesanan pesanan) async {
-    final hasil = await Future.wait<LatLng?>([
+    final hasil = await Future.wait<gmaps.LatLng?>([
       _koordinatDariAlamat(pesanan.alamat),
       _koordinatDariAlamat(_alamatLaundry),
     ]);
@@ -71,41 +73,97 @@ class _StatusMapWidgetState extends State<StatusMapWidget> {
     );
   }
 
-  Widget _marker(IconData ikon, Color warna, String label) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 39,
-          height: 39,
-          decoration: BoxDecoration(
-            color: warna,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 3),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.16),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Icon(ikon, color: Colors.white, size: 21),
-        ),
-        const SizedBox(height: 4),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            label,
-            style: AppFonts.body(size: 9, weight: FontWeight.w700),
-          ),
-        ),
-      ],
+  gmaps.LatLng _pusatAwal(_KoordinatPeta data) {
+    if (data.points.length == 1) {
+      return data.points.first;
+    }
+
+    final pertama = data.points[0];
+    final kedua = data.points[1];
+
+    return gmaps.LatLng(
+      (pertama.latitude + kedua.latitude) / 2,
+      (pertama.longitude + kedua.longitude) / 2,
     );
+  }
+
+  Future<void> _aturKamera(
+    gmaps.GoogleMapController controller,
+    _KoordinatPeta data,
+  ) async {
+    if (data.points.length < 2) return;
+
+    final pertama = data.points[0];
+    final kedua = data.points[1];
+
+    final jarakLatitude =
+        (pertama.latitude - kedua.latitude).abs();
+    final jarakLongitude =
+        (pertama.longitude - kedua.longitude).abs();
+
+    try {
+      if (jarakLatitude < 0.0001 && jarakLongitude < 0.0001) {
+        await controller.animateCamera(
+          gmaps.CameraUpdate.newCameraPosition(
+            gmaps.CameraPosition(
+              target: pertama,
+              zoom: 15,
+            ),
+          ),
+        );
+        return;
+      }
+
+      final batas = gmaps.LatLngBounds(
+        southwest: gmaps.LatLng(
+          math.min(pertama.latitude, kedua.latitude),
+          math.min(pertama.longitude, kedua.longitude),
+        ),
+        northeast: gmaps.LatLng(
+          math.max(pertama.latitude, kedua.latitude),
+          math.max(pertama.longitude, kedua.longitude),
+        ),
+      );
+
+      await controller.animateCamera(
+        gmaps.CameraUpdate.newLatLngBounds(batas, 64),
+      );
+    } catch (_) {}
+  }
+
+  Set<gmaps.Marker> _buatMarker(_KoordinatPeta data) {
+    final markerPelanggan = data.pelanggan == null
+        ? null
+        : gmaps.Marker(
+            markerId: const gmaps.MarkerId('lokasi_pelanggan'),
+            position: data.pelanggan!,
+            icon: gmaps.BitmapDescriptor.defaultMarkerWithHue(
+              gmaps.BitmapDescriptor.hueAzure,
+            ),
+            infoWindow: const gmaps.InfoWindow(
+              title: 'Lokasi Pelanggan',
+              snippet: 'Lokasi penjemputan pesanan',
+            ),
+          );
+
+    final markerLaundry = data.laundry == null
+        ? null
+        : gmaps.Marker(
+            markerId: const gmaps.MarkerId('lokasi_laundry'),
+            position: data.laundry!,
+            icon: gmaps.BitmapDescriptor.defaultMarkerWithHue(
+              gmaps.BitmapDescriptor.hueGreen,
+            ),
+            infoWindow: const gmaps.InfoWindow(
+              title: 'Lokasi Laundry',
+              snippet: 'Lokasi mitra laundry',
+            ),
+          );
+
+    return {
+      ?markerPelanggan,
+      ?markerLaundry,
+    };
   }
 
   Widget _tampilanMemuat() {
@@ -150,118 +208,127 @@ class _StatusMapWidgetState extends State<StatusMapWidget> {
     );
   }
 
-  Widget _tampilanPeta(_KoordinatPeta data) {
-    final markerPelanggan = data.pelanggan == null
-        ? null
-        : Marker(
-            point: data.pelanggan!,
-            width: 110,
-            height: 78,
-            child: _marker(
-              Icons.person_pin_circle_rounded,
-              AppColors.primary,
-              'Pelanggan',
-            ),
-          );
-
-    final markerLaundry = data.laundry == null
-        ? null
-        : Marker(
-            point: data.laundry!,
-            width: 110,
-            height: 78,
-            child: _marker(
-              Icons.local_laundry_service_rounded,
-              AppColors.accent,
-              'Laundry',
-            ),
-          );
-
-    return Stack(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: FlutterMap(
-            options: MapOptions(
-              initialCenter: data.points.first,
-              initialZoom: 14,
-              initialCameraFit: data.points.length > 1
-                  ? CameraFit.coordinates(
-                      coordinates: data.points,
-                      padding: const EdgeInsets.all(48),
-                      maxZoom: 14,
-                    )
-                  : null,
-            ),
+  Widget _legendaLokasi() {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 8,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.95),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              TileLayer(
-                urlTemplate:
-                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.example.luvo',
+              const Icon(
+                Icons.location_on,
+                color: Colors.blue,
+                size: 16,
               ),
-              MarkerLayer(
-                markers: [
-                  ?markerPelanggan,
-                  ?markerLaundry,
-                ],
+              const SizedBox(width: 5),
+              Text(
+                'Pelanggan',
+                style: AppFonts.body(
+                  size: 10,
+                  weight: FontWeight.w600,
+                ),
               ),
             ],
           ),
-        ),
-        Positioned(
-          top: 12,
-          left: 12,
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 11,
-              vertical: 7,
-            ),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.94),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.map_outlined,
-                  size: 15,
-                  color: AppColors.primary,
+          const SizedBox(height: 4),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.location_on,
+                color: Colors.green,
+                size: 16,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                'Laundry',
+                style: AppFonts.body(
+                  size: 10,
+                  weight: FontWeight.w600,
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  'Peta Lokasi',
-                  style: AppFonts.body(
-                    size: 11,
-                    weight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ),
-        Positioned(
-          bottom: 8,
-          right: 8,
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 7,
-              vertical: 4,
+        ],
+      ),
+    );
+  }
+
+  Widget _tampilanPeta(_KoordinatPeta data) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Stack(
+        children: [
+          gmaps.GoogleMap(
+            key: ValueKey(
+              '${widget.pesanan.id}_${widget.pesanan.alamat}',
             ),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.92),
-              borderRadius: BorderRadius.circular(6),
+            initialCameraPosition: gmaps.CameraPosition(
+              target: _pusatAwal(data),
+              zoom: data.points.length > 1 ? 12 : 15,
             ),
-            child: Text(
-              '© OpenStreetMap contributors',
-              style: AppFonts.body(
-                size: 9,
-                color: AppColors.teksAbu,
+            markers: _buatMarker(data),
+            mapType: gmaps.MapType.normal,
+            zoomControlsEnabled: true,
+            compassEnabled: true,
+            mapToolbarEnabled: false,
+            myLocationButtonEnabled: false,
+            onMapCreated: (controller) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                _aturKamera(controller, data);
+              });
+            },
+          ),
+          Positioned(
+            top: 12,
+            left: 12,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 11,
+                vertical: 7,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.95),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.map_rounded,
+                    size: 15,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Google Maps',
+                    style: AppFonts.body(
+                      size: 11,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-        ),
-      ],
+          Positioned(
+            top: 12,
+            right: 12,
+            child: _legendaLokasi(),
+          ),
+        ],
+      ),
     );
   }
 
@@ -290,16 +357,16 @@ class _StatusMapWidgetState extends State<StatusMapWidget> {
 }
 
 class _KoordinatPeta {
-  final LatLng? pelanggan;
-  final LatLng? laundry;
+  final gmaps.LatLng? pelanggan;
+  final gmaps.LatLng? laundry;
 
   const _KoordinatPeta({
     this.pelanggan,
     this.laundry,
   });
 
-  List<LatLng> get points => [
-        if (pelanggan != null) pelanggan!,
-        if (laundry != null) laundry!,
-      ];
+  List<gmaps.LatLng> get points => [
+      ?pelanggan,
+      ?laundry,
+    ];
 }
